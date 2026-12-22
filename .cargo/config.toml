@@ -1,0 +1,7 @@
+# Embute o runtime do Visual C++ no executável: o computador da loja não
+# precisa instalar o "Visual C++ Redistributable".
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
