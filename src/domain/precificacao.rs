@@ -1,6 +1,6 @@
 //! Custo pela ficha técnica, preço sugerido e margem.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use super::Id;
 use super::dinheiro::Dinheiro;
@@ -112,6 +112,47 @@ impl TabelaDeCustos {
         self.custo_de(componente, &mut Vec::new())
     }
 
+    /// Soma em `total` os insumos gastos para produzir a quantidade informada,
+    /// abrindo os produtos que são feitos de outros produtos.
+    pub fn consumo(
+        &self,
+        componente: Componente,
+        quantidade: Quantidade,
+        total: &mut BTreeMap<Id, Quantidade>,
+    ) -> Result<(), ErroPreco> {
+        // Primeiro confere ciclos, para a recursão abaixo sempre terminar.
+        self.custo_componente(componente)?;
+        self.consumir(componente, quantidade, total)
+    }
+
+    fn consumir(
+        &self,
+        componente: Componente,
+        quantidade: Quantidade,
+        total: &mut BTreeMap<Id, Quantidade>,
+    ) -> Result<(), ErroPreco> {
+        match componente {
+            Componente::Insumo(id) => {
+                let gasto = total.entry(id).or_default();
+                *gasto = gasto
+                    .milesimos()
+                    .checked_add(quantidade.milesimos())
+                    .map(Quantidade::de_milesimos)
+                    .ok_or(ErroPreco::CustoAltoDemais)?;
+            }
+            Componente::Produto(id) => {
+                for item in self.fichas.get(&id).ok_or(ErroPreco::ItemInexistente)? {
+                    let parte =
+                        multiplicar_dividir(item.quantidade.milesimos(), quantidade.milesimos(), 1000)
+                            .map(Quantidade::de_milesimos)
+                            .ok_or(ErroPreco::CustoAltoDemais)?;
+                    self.consumir(item.componente, parte, total)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn somar(&self, ficha: &[FichaItem], caminho: &mut Vec<Id>) -> Result<CustoUnitario, ErroPreco> {
         let mut total = 0_i64;
         for item in ficha {
@@ -202,6 +243,28 @@ mod testes {
             item(Componente::Insumo(2), Quantidade::de_milesimos(1000)),
         ];
         assert_eq!(tabela.custo(11, &ficha), Ok(custo(25_500_000)));
+    }
+
+    #[test]
+    fn consumo_abre_o_combo_ate_os_insumos() {
+        let tabela = TabelaDeCustos {
+            insumos: HashMap::from([(1, custo(1)), (2, custo(1))]),
+            fichas: HashMap::from([
+                (
+                    10,
+                    vec![item(Componente::Insumo(1), gramas(300)), item(Componente::Insumo(2), gramas(100))],
+                ),
+                (11, vec![item(Componente::Produto(10), gramas(2)), item(Componente::Insumo(1), gramas(50))]),
+            ]),
+        };
+        let mut total = BTreeMap::new();
+        tabela.consumo(Componente::Produto(11), Quantidade::unidades(3), &mut total).unwrap();
+        // 3 combos × (2 pizzas × 300 g + 50 g) e 3 × 2 × 100 g.
+        assert_eq!(total, BTreeMap::from([(1, gramas(1950)), (2, gramas(600))]));
+        // Meia pizza gasta metade.
+        let mut meia = BTreeMap::new();
+        tabela.consumo(Componente::Produto(10), Quantidade::de_milesimos(500), &mut meia).unwrap();
+        assert_eq!(meia[&1], gramas(150));
     }
 
     #[test]

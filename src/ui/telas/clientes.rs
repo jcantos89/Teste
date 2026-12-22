@@ -1,15 +1,19 @@
+use std::collections::HashMap;
+
 use eframe::egui::Ui;
 use egui_extras::Column;
 use egui_phosphor::regular as icones;
 
+use super::vendas::itens_em_texto;
 use super::{Contexto, excluir_cadastro};
 use crate::application::cadastros::{Cadastro, Lista};
 use crate::domain::cliente::{Cliente, Tag};
 use crate::domain::data;
 use crate::domain::texto::combina;
+use crate::domain::venda::{HistoricoCliente, Venda};
 use crate::domain::{Id, NOVO};
 use crate::ui::componentes::campo::Campo;
-use crate::ui::componentes::janela::{Acao, confirmar, formulario};
+use crate::ui::componentes::janela::{Acao, confirmar, consulta, formulario};
 use crate::ui::componentes::{botao, lista};
 
 #[derive(Default)]
@@ -19,15 +23,18 @@ pub struct Tela {
     inativos: bool,
     formulario: Option<Formulario>,
     excluir: Option<(Id, String)>,
-}
-
-struct Dados {
-    clientes: Vec<Cliente>,
-    tags: Vec<Tag>,
+    pedidos: Option<(Cliente, Vec<Venda>)>,
 }
 
 #[derive(Default)]
-struct Formulario {
+struct Dados {
+    clientes: Vec<Cliente>,
+    tags: Vec<Tag>,
+    historico: HashMap<Id, HistoricoCliente>,
+}
+
+#[derive(Default)]
+pub(super) struct Formulario {
     id: Id,
     nome: Campo,
     telefone: Campo,
@@ -52,7 +59,32 @@ impl Formulario {
         }
     }
 
-    fn ler(&mut self) -> Option<Cliente> {
+    pub(super) fn campos(&mut self, ui: &mut Ui, tags: &[Tag]) {
+        self.nome.mostrar(ui, "Nome *");
+        ui.columns(2, |col| {
+            self.telefone.mostrar(&mut col[0], "Telefone");
+            self.aniversario.mostrar_data(&mut col[1], "Aniversário (o ano é opcional)");
+        });
+        ui.columns(2, |col| {
+            self.endereco.mostrar(&mut col[0], "Endereço");
+            self.bairro.mostrar(&mut col[1], "Bairro");
+        });
+        ui.horizontal_wrapped(|ui| {
+            for tag in tags {
+                let mut marcada = self.tags.iter().any(|t| t.id == tag.id);
+                if ui.checkbox(&mut marcada, &tag.nome).changed() {
+                    if marcada {
+                        self.tags.push(tag.clone());
+                    } else {
+                        self.tags.retain(|t| t.id != tag.id);
+                    }
+                }
+            }
+        });
+        self.observacoes.mostrar_multilinha(ui, "Observações");
+    }
+
+    pub(super) fn ler(&mut self) -> Option<Cliente> {
         let nome = self.nome.ler_obrigatorio();
         let aniversario = self.aniversario.ler_opcional(data::ler_aniversario);
         Some(Cliente {
@@ -78,11 +110,13 @@ impl Tela {
         if self.dados.is_none() {
             let carregados = c.app.clientes().and_then(|clientes| {
                 let tags = c.app.itens_da_lista(Lista::Tag)?;
-                Ok(Dados { clientes, tags: tags.into_iter().map(|(id, nome)| Tag { id, nome }).collect() })
+                Ok(Dados {
+                    clientes,
+                    historico: c.app.historico_dos_clientes()?,
+                    tags: tags.into_iter().map(|(id, nome)| Tag { id, nome }).collect(),
+                })
             });
-            self.dados = Some(
-                c.avisos.conferir(carregados).unwrap_or(Dados { clientes: Vec::new(), tags: Vec::new() }),
-            );
+            self.dados = Some(c.avisos.conferir(carregados).unwrap_or_default());
         }
         let Some(dados) = &self.dados else { return };
 
@@ -106,16 +140,18 @@ impl Tela {
             "Nenhum cliente encontrado."
         };
         let mut reativar = None;
+        let mut ver = None;
         lista::tabela(
             ui,
             "clientes",
             &[
                 ("Nome", Column::remainder().at_least(140.0).clip(true)),
                 ("Telefone", Column::exact(130.0)),
-                ("Bairro", Column::initial(130.0).clip(true)),
+                ("Bairro", Column::initial(110.0).clip(true)),
                 ("Aniversário", Column::exact(95.0)),
-                ("Tags", Column::initial(140.0).clip(true)),
-                ("", Column::exact(90.0)),
+                ("Tags", Column::initial(105.0).clip(true)),
+                ("Total gasto", Column::exact(105.0)),
+                ("", Column::exact(125.0)),
             ],
             visiveis.len(),
             vazio,
@@ -127,12 +163,17 @@ impl Tela {
                 lista::texto(linha, x.aniversario.map(data::escrever_aniversario).unwrap_or_default());
                 let tags: Vec<&str> = x.tags.iter().map(|t| t.nome.as_str()).collect();
                 lista::texto(linha, tags.join(", "));
+                let historico = dados.historico.get(&x.id).copied().unwrap_or_default();
+                lista::texto(linha, historico.total.to_string());
                 linha.col(|ui| {
                     if !x.ativo {
                         if ui.button("Reativar").clicked() {
                             reativar = Some(x.id);
                         }
                         return;
+                    }
+                    if botao::icone(ui, icones::CLOCK_COUNTER_CLOCKWISE, "Histórico de pedidos") {
+                        ver = Some(x.clone());
                     }
                     if botao::icone(ui, icones::PENCIL_SIMPLE, "Editar") {
                         self.formulario = Some(Formulario::de(x));
@@ -149,6 +190,11 @@ impl Tela {
             c.avisos.conferir(resultado);
             self.recarregar();
         }
+        if let Some(cliente) = ver {
+            let resultado = c.app.vendas_do_cliente(cliente.id);
+            self.pedidos = c.avisos.conferir(resultado).map(|vendas| (cliente, vendas));
+        }
+        self.mostrar_pedidos(ui);
         self.mostrar_formulario(ui, c, &tags);
         self.confirmar_exclusao(ui, c);
     }
@@ -157,28 +203,7 @@ impl Tela {
         let Some(f) = &mut self.formulario else { return };
         let titulo = if f.id == NOVO { "Novo cliente" } else { "Editar cliente" };
         let acao = formulario(ui.ctx(), titulo, 520.0, "Salvar", |ui| {
-            f.nome.mostrar(ui, "Nome *");
-            ui.columns(2, |col| {
-                f.telefone.mostrar(&mut col[0], "Telefone");
-                f.aniversario.mostrar_data(&mut col[1], "Aniversário (o ano é opcional)");
-            });
-            ui.columns(2, |col| {
-                f.endereco.mostrar(&mut col[0], "Endereço");
-                f.bairro.mostrar(&mut col[1], "Bairro");
-            });
-            ui.horizontal_wrapped(|ui| {
-                for tag in tags {
-                    let mut marcada = f.tags.iter().any(|t| t.id == tag.id);
-                    if ui.checkbox(&mut marcada, &tag.nome).changed() {
-                        if marcada {
-                            f.tags.push(tag.clone());
-                        } else {
-                            f.tags.retain(|t| t.id != tag.id);
-                        }
-                    }
-                }
-            });
-            f.observacoes.mostrar_multilinha(ui, "Observações");
+            f.campos(ui, tags);
         });
         match acao {
             Acao::Nada => {}
@@ -192,6 +217,34 @@ impl Tela {
                     self.recarregar();
                 }
             }
+        }
+    }
+
+    fn mostrar_pedidos(&mut self, ui: &mut Ui) {
+        let Some((cliente, vendas)) = &self.pedidos else { return };
+        let resumo =
+            self.dados.as_ref().and_then(|d| d.historico.get(&cliente.id)).copied().unwrap_or_default();
+        if consulta(ui.ctx(), &format!("Pedidos de {}", cliente.nome), 620.0, |ui| {
+            if let Some(ultima) = resumo.ultima {
+                ui.label(format!(
+                    "Pedidos: {}  •  Total: {}  •  Ticket médio: {}  •  Último: {}",
+                    resumo.pedidos,
+                    resumo.total,
+                    resumo.ticket_medio(),
+                    data::escrever(ultima.date())
+                ));
+                ui.separator();
+            }
+            if vendas.is_empty() {
+                ui.weak("Este cliente ainda não fez pedidos.");
+            }
+            for v in vendas {
+                let valor = if v.cancelada() { "Cancelada".to_owned() } else { v.total.to_string() };
+                ui.strong(format!("{}  •  {valor}", data::escrever(v.data_hora.date())));
+                ui.label(itens_em_texto(v));
+            }
+        }) {
+            self.pedidos = None;
         }
     }
 

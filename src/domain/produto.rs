@@ -49,3 +49,10 @@ pub struct FichaItem {
     pub componente: Componente,
     pub quantidade: Quantidade,
 }
+
+impl Produto {
+    /// "Calabresa (Grande)".
+    pub fn nome_completo(&self) -> String {
+        if self.tamanho.is_empty() { self.nome.clone() } else { format!("{} ({})", self.nome, self.tamanho) }
+    }
+}

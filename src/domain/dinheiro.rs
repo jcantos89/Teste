@@ -4,6 +4,7 @@ use std::ops::{Add, Neg, Sub};
 use std::str::FromStr;
 
 use super::numero;
+use super::quantidade::Quantidade;
 use crate::erro::ErroNumero;
 
 /// Valor em reais, guardado em centavos.
@@ -19,6 +20,19 @@ impl Dinheiro {
 
     pub const fn centavos(self) -> i64 {
         self.0
+    }
+
+    /// Preço unitário vezes a quantidade vendida.
+    pub fn vezes(self, quantidade: Quantidade) -> Result<Self, ErroNumero> {
+        numero::multiplicar_dividir(self.0, quantidade.milesimos(), 1000)
+            .map(Self)
+            .ok_or(ErroNumero::GrandeDemais)
+    }
+
+    /// Média por item; zero quando não há itens.
+    pub fn dividido_por(self, itens: usize) -> Self {
+        let itens = i64::try_from(itens).unwrap_or(i64::MAX);
+        numero::multiplicar_dividir(self.0, 1, itens).map_or(Self::ZERO, Self)
     }
 }
 

@@ -59,6 +59,14 @@ impl Quantidade {
         self.0
     }
 
+    pub const fn unidades(quantidade: i64) -> Self {
+        Self(quantidade.saturating_mul(1000))
+    }
+
+    pub const fn negada(self) -> Self {
+        Self(self.0.saturating_neg())
+    }
+
     /// Lê o que o usuário digitou na unidade de exibição ("1,5" kg → 1.500 g).
     pub fn ler(texto: &str, fator: i64) -> Result<Self, ErroNumero> {
         numero::ler(texto, 3)?.checked_mul(fator).map(Self).ok_or(ErroNumero::GrandeDemais)

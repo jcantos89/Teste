@@ -18,10 +18,15 @@ pub fn botao_novo(ui: &mut Ui, rotulo: &str) -> bool {
 
 pub fn busca(ui: &mut Ui, texto: &mut String, dica: &str) {
     let resposta = ui.add(TextEdit::singleline(texto).hint_text(dica).desired_width(260.0));
-    let livre = ui.ctx().memory(|m| m.top_modal_layer().is_none());
-    if livre && ui.input_mut(|i| i.consume_shortcut(&BUSCAR)) {
+    if pediu_busca(ui) {
         resposta.request_focus();
     }
+}
+
+/// Ctrl+F, quando não há janela aberta.
+pub fn pediu_busca(ui: &mut Ui) -> bool {
+    let livre = ui.ctx().memory(|m| m.top_modal_layer().is_none());
+    livre && ui.input_mut(|i| i.consume_shortcut(&BUSCAR))
 }
 
 /// Abas simples no topo da tela.

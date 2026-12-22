@@ -57,6 +57,12 @@ impl Janela {
             matches!(n.role(), Role::TextInput | Role::MultilineTextInput)
                 && n.label().is_some_and(|l| l.starts_with(rotulo))
         });
+        campo.scroll_to_me();
+        self.tela.run();
+        let campo = self.tela.root().get_by(|n| {
+            matches!(n.role(), Role::TextInput | Role::MultilineTextInput)
+                && n.label().is_some_and(|l| l.starts_with(rotulo))
+        });
         campo.click();
         self.tela.run();
         self.tela.key_press_modifiers(Modifiers::COMMAND, Key::A);
@@ -250,4 +256,99 @@ fn funcionario_e_pagamento_com_encargos() {
     assert_eq!((pagamento.valor, pagamento.fgts), (reais(200_000), reais(16_000)));
     j.clicar("Histórico de pagamentos");
     assert!(j.mostra("R$ 2.160,00"));
+}
+
+/// Cria pela interface duas pizzas grandes de R$ 50 e R$ 60 que levam 500 g de muçarela.
+fn com_pizzas() -> Janela {
+    let mut j = Janela::abrir();
+    j.criar_insumo("Muçarela", "40", "10");
+    j.clicar("Produtos");
+    for (nome, preco) in [("Marguerita", "50"), ("Portuguesa", "60")] {
+        j.clicar("Novo produto");
+        j.digitar("Nome", nome);
+        j.digitar("Tamanho", "Grande");
+        j.escolher("Item", "Muçarela");
+        j.digitar("Quantidade (g)", "500");
+        j.clicar("Definir outro");
+        j.digitar("Seu preço", preco);
+        j.clicar("Salvar");
+    }
+    j.clicar("Vendas");
+    j
+}
+
+#[test]
+fn venda_meio_a_meio_e_cancelamento() {
+    let mut j = com_pizzas();
+    j.clicar("Marguerita (Grande)");
+    j.clicar("Dividir com outro sabor");
+    j.tela.get_by_role_and_label(Role::Button, "Portuguesa").click();
+    j.tela.run();
+    j.clicar("Aumentar");
+    j.clicar("Delivery");
+    j.digitar("Taxa de entrega", "8");
+    // O pedido continua aqui depois de visitar outra tela.
+    j.clicar("Clientes");
+    j.clicar("Vendas");
+    assert!(j.mostra("R$ 128,00"));
+    j.atalho(Key::S);
+    let hoje = j.app().hoje();
+    let venda = j.app().vendas(hoje, hoje).unwrap().remove(0);
+    assert_eq!((venda.total, venda.itens[0].sabores.len()), (reais(12_800), 2));
+    let estoque = |j: &Janela| j.app().insumos().unwrap()[0].estoque_atual.milesimos();
+    assert_eq!(estoque(&j), 9_000_000);
+
+    j.clicar("Vendas realizadas");
+    j.clicar("Ver detalhes");
+    assert!(j.mostra("Taxa de entrega"));
+    j.clicar("Fechar");
+    j.clicar("Cancelar venda");
+    j.atalho(Key::S);
+    assert!(j.mostra("Preencha este campo."));
+    j.digitar("Motivo", "Desistiu");
+    j.atalho(Key::S);
+    assert!(j.app().vendas(hoje, hoje).unwrap()[0].cancelada());
+    assert_eq!(estoque(&j), 10_000_000);
+}
+
+#[test]
+fn fiado_exige_cliente_e_e_recebido() {
+    let mut j = com_pizzas();
+    j.clicar("Portuguesa (Grande)");
+    j.clicar("Fiado");
+    j.atalho(Key::S);
+    assert!(j.mostra("escolha o cliente"));
+    j.clicar("Cadastrar cliente");
+    j.digitar("Nome", "Ana");
+    j.atalho(Key::S);
+    j.atalho(Key::S);
+    let aberto = j.app().fiados_em_aberto().unwrap().remove(0);
+    assert_eq!(aberto.saldo(), reais(6000));
+
+    j.tela.get_by_role_and_label(Role::Button, "Vendas realizadas").focus();
+    let aba =
+        j.tela.root().query_all_by(|n| n.role() == Role::Button && n.label().as_deref() == Some("Fiado"));
+    aba.last().unwrap().click();
+    j.tela.run();
+    j.clicar("Receber");
+    j.digitar("Valor recebido", "25");
+    j.clicar("Registrar");
+    assert_eq!(j.app().fiados_em_aberto().unwrap()[0].saldo(), reais(3500));
+
+    j.clicar("Clientes");
+    j.clicar("Histórico de pedidos");
+    assert!(j.mostra("Ticket médio: R$ 60,00"));
+}
+
+#[test]
+fn contagem_de_estoque_aparece_no_extrato() {
+    let mut j = Janela::abrir();
+    j.criar_insumo("Muçarela", "40", "10");
+    j.clicar("Estoque");
+    j.clicar("Contar");
+    j.digitar("Quanto há de fato", "9,5");
+    j.clicar("Salvar");
+    assert_eq!(j.app().insumos().unwrap()[0].estoque_atual.milesimos(), 9_500_000);
+    j.clicar("Ver entradas e saídas");
+    assert!(j.mostra("-0,5 kg") && j.mostra("Contagem de estoque"));
 }

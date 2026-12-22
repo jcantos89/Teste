@@ -10,6 +10,7 @@ pub mod insumo;
 pub mod log;
 pub mod movimento;
 pub mod produto;
+pub mod venda;
 
 use rusqlite::{Connection, Params, Row};
 

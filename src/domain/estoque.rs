@@ -33,3 +33,19 @@ pub struct MovimentoEstoque {
     pub origem: OrigemMovimento,
     pub motivo: String,
 }
+
+/// Movimento com o saldo do insumo logo depois dele.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinhaExtrato {
+    pub movimento: MovimentoEstoque,
+    pub saldo: Quantidade,
+}
+
+/// O que o usuário pode lançar à mão, sempre com quantidade positiva.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LancamentoManual {
+    Perda(Quantidade),
+    Saida(Quantidade),
+    /// Quanto há de fato na prateleira; o sistema lança a diferença.
+    Contagem(Quantidade),
+}

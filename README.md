@@ -3,7 +3,7 @@
 CRM e gestão financeira para pizzaria e esfiharia. Roda inteiramente no seu
 computador, sem internet, e guarda tudo em um único arquivo.
 
-**Situação:** Etapa 2 de 6. Prontos: insumos, compras, fornecedores, produtos com ficha
+**Situação:** Etapa 3 de 6. Prontos: vendas, estoque, insumos, compras, fornecedores, produtos com ficha
 técnica, clientes, funcionários e despesas. As demais telas chegam nas próximas etapas.
 
 ## Compilar e executar
@@ -68,6 +68,15 @@ cargo test
 3. Quando o custo de um produto varia 1% ou mais, ele aparece para revisão. O preço de venda
    **nunca muda sozinho**: você escolhe entre o sugerido e o atual.
 4. **Despesas**: escolha "Mensal" ou "Semanal" para que ela seja lançada sozinha a cada vencimento.
+5. **Vendas**: clique nos produtos, escolha canal e pagamento e finalize. Para meio a meio,
+   use "Dividir com outro sabor" no item (até 4 sabores do mesmo tamanho). Em Configurações você
+   define se cobra o sabor mais caro ou a média.
+6. **Estoque**: cada venda baixa os ingredientes pela ficha técnica. Lance perdas e, de tempos
+   em tempos, faça a contagem: o sistema acerta a diferença.
+
+A venda **não é bloqueada** por falta de estoque; o saldo fica negativo e aparece como "Conferir".
+Cancelar uma venda devolve ao estoque exatamente o que ela tirou. Vendas no fiado só entram no
+caixa quando o cliente paga, na aba "Fiado".
 
 A margem é calculada **sobre o preço de venda**: custo de R$ 20 com margem de 60% sugere R$ 50.
 
@@ -75,7 +84,8 @@ A margem é calculada **sobre o preço de venda**: custo de R$ 20 com margem de 
 |---|---|
 | Ctrl+N | Novo cadastro na tela atual |
 | Ctrl+F | Ir para a busca |
-| Ctrl+S | Salvar o formulário |
+| Ctrl+S | Salvar o formulário ou finalizar a venda |
+| Enter na busca de produtos | Adicionar o primeiro da lista ao pedido |
 | Esc | Fechar o formulário |
 
 Cadastros com histórico não são apagados, apenas desativados. Marque "Mostrar inativos" para reativá-los.

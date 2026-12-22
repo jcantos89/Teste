@@ -5,6 +5,8 @@ use eframe::egui::{self, Align2, Area, Color32, Frame, Id, Order, RichText};
 use crate::erro::{ErroApp, Resultado};
 use crate::ui::tema;
 
+const MAXIMO: usize = 3;
+
 struct Aviso {
     texto: String,
     cor: Color32,
@@ -40,6 +42,9 @@ impl Avisos {
     }
 
     fn adicionar(&mut self, texto: String, cor: Color32, segundos: u64) {
+        if self.0.len() >= MAXIMO {
+            self.0.remove(0);
+        }
         self.0.push(Aviso { texto, cor, expira: Instant::now() + Duration::from_secs(segundos) });
     }
 
@@ -55,7 +60,10 @@ impl Avisos {
         }
         Area::new(Id::unique("avisos"))
             .order(Order::Tooltip)
-            .anchor(Align2::RIGHT_BOTTOM, [-20.0, -20.0])
+            // O clique atravessa o aviso e chega ao que estiver embaixo.
+            .interactable(false)
+            // No topo, para não cobrir o botão de finalizar a venda.
+            .anchor(Align2::RIGHT_TOP, [-20.0, 20.0])
             .show(ctx, |ui| {
                 for aviso in &self.0 {
                     Frame::new().fill(aviso.cor).corner_radius(8).inner_margin(14).show(ui, |ui| {

@@ -1,6 +1,7 @@
 use eframe::egui::Ui;
 
 use crate::domain::configuracao::Tema;
+use crate::domain::venda::RegraMeioAMeio;
 use crate::ui::componentes::cartao::cartao;
 use crate::ui::telas::Contexto;
 use crate::ui::tema;
@@ -21,6 +22,24 @@ pub fn mostrar(ui: &mut Ui, c: &mut Contexto<'_>) {
                     c.avisos.sucesso("Tema salvo.");
                 }
                 Err(erro) => c.avisos.erro(&erro),
+            }
+        }
+    });
+
+    cartao(ui, "Pizza meio a meio", |ui| {
+        let lida = c.app.regra_meio_a_meio();
+        let Some(atual) = c.avisos.conferir(lida) else { return };
+        let mut escolhida = atual;
+        ui.label("Quanto cobrar por uma pizza com mais de um sabor:");
+        ui.horizontal(|ui| {
+            for &opcao in RegraMeioAMeio::TODOS {
+                ui.radio_value(&mut escolhida, opcao, opcao.rotulo());
+            }
+        });
+        if escolhida != atual {
+            let resultado = c.app.salvar_regra_meio_a_meio(escolhida);
+            if c.avisos.conferir(resultado).is_some() {
+                c.avisos.sucesso("Regra salva.");
             }
         }
     });

@@ -32,6 +32,11 @@ pub fn combina(busca: &str, nome: &str, telefone: &str) -> bool {
     parece_telefone && !digitos.is_empty() && so_digitos(telefone).contains(&digitos)
 }
 
+/// Junta partes não vazias com ", ".
+pub fn juntar<'a>(partes: impl IntoIterator<Item = &'a str>) -> String {
+    partes.into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(", ")
+}
+
 /// "11987654321" → "(11) 98765-4321". Outros tamanhos ficam como digitados.
 pub fn formatar_telefone(texto: &str) -> String {
     let d = so_digitos(texto);

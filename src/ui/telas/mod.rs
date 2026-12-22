@@ -1,9 +1,11 @@
 mod clientes;
 mod configuracoes;
 mod despesas;
+mod estoque;
 mod funcionarios;
 mod insumos;
 mod produtos;
+mod vendas;
 
 use eframe::egui::Ui;
 use egui_phosphor::regular as icones;
@@ -60,6 +62,8 @@ secoes! {
 /// Estado de cada tela, preservado ao trocar de seção.
 #[derive(Default)]
 pub struct Telas {
+    vendas: vendas::Tela,
+    estoque: estoque::Tela,
     insumos: insumos::Tela,
     produtos: produtos::Tela,
     clientes: clientes::Tela,
@@ -69,6 +73,8 @@ pub struct Telas {
 
 impl Telas {
     pub fn recarregar(&mut self) {
+        self.vendas.recarregar();
+        self.estoque.recarregar();
         self.insumos.recarregar();
         self.produtos.recarregar();
         self.clientes.recarregar();
@@ -78,13 +84,14 @@ impl Telas {
 
     pub fn mostrar(&mut self, secao: Secao, ui: &mut Ui, c: &mut Contexto<'_>) {
         let etapa = match secao {
+            Secao::Vendas => return self.vendas.mostrar(ui, c),
+            Secao::Estoque => return self.estoque.mostrar(ui, c),
             Secao::Insumos => return self.insumos.mostrar(ui, c),
             Secao::Produtos => return self.produtos.mostrar(ui, c),
             Secao::Clientes => return self.clientes.mostrar(ui, c),
             Secao::Funcionarios => return self.funcionarios.mostrar(ui, c),
             Secao::Despesas => return self.despesas.mostrar(ui, c),
             Secao::Configuracoes => return configuracoes::mostrar(ui, c),
-            Secao::Vendas | Secao::Estoque => 3,
             Secao::Receitas | Secao::Financas | Secao::Impostos | Secao::Relatorios => 4,
             Secao::Dashboard => 5,
         };

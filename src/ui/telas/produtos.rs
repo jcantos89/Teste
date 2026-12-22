@@ -210,7 +210,7 @@ impl Tela {
             vazio,
             |linha, i| {
                 let p = visiveis[i];
-                lista::texto(linha, nome_completo(&p.produto));
+                lista::texto(linha, p.produto.nome_completo());
                 lista::texto(linha, nome(&dados.categorias, p.produto.categoria_id));
                 lista::texto(linha, em_reais(p.custo).to_string());
                 lista::texto(linha, p.preco_sugerido.to_string());
@@ -280,7 +280,7 @@ fn mostrar_formulario(ui: &mut Ui, c: &mut Contexto<'_>, f: &mut Formulario, dad
         .iter()
         .map(|i| (Componente::Insumo(i.id), i.nome.clone(), i.ativo))
         .chain(dados.produtos.iter().filter(|p| p.produto.id != f.id || f.id == NOVO).map(|p| {
-            let rotulo = format!("{} (produto)", nome_completo(&p.produto));
+            let rotulo = format!("{} (produto)", p.produto.nome_completo());
             (Componente::Produto(p.produto.id), rotulo, p.produto.ativo)
         }))
         .filter(|(componente, _, ativo)| *ativo || usados.contains(componente))
@@ -378,7 +378,7 @@ fn mostrar_preco(ui: &mut Ui, f: &mut Formulario, custos: &TabelaDeCustos) {
 
 fn mostrar_revisao(ui: &mut Ui, c: &mut Contexto<'_>, p: &ProdutoCalculado) -> bool {
     let mut manter_preco = false;
-    let titulo = format!("Revisar preço: {}", nome_completo(&p.produto));
+    let titulo = format!("Revisar preço: {}", p.produto.nome_completo());
     let acao = formulario(ui.ctx(), &titulo, 440.0, "Usar preço sugerido", |ui| {
         ui.label(format!(
             "O custo passou de {} para {}.",
@@ -442,10 +442,6 @@ fn unidade_do(componente: Componente, insumos: &[Insumo]) -> &'static str {
 
 fn em_reais(custo: CustoUnitario) -> Dinheiro {
     custo.preco_por(1).unwrap_or_default()
-}
-
-fn nome_completo(p: &Produto) -> String {
-    if p.tamanho.is_empty() { p.nome.clone() } else { format!("{} ({})", p.nome, p.tamanho) }
 }
 
 fn nome(categorias: &[CategoriaProduto], id: Id) -> &str {

@@ -11,6 +11,7 @@ use crate::domain::insumo::FormaPagamentoCompra;
 use crate::domain::percentual::Percentual;
 use crate::domain::produto::TipoProduto;
 use crate::domain::quantidade::{CustoUnitario, Quantidade, UnidadeExibicao};
+use crate::domain::venda::{Canal, FormaPagamento};
 
 macro_rules! inteiros {
     ($($tipo:ty: $de:ident, $para:ident;)+) => {$(
@@ -49,4 +50,13 @@ inteiros! {
     CustoUnitario: de_milionesimos, milionesimos;
 }
 
-codigos!(Frequencia, TipoMovimento, Vinculo, FormaPagamentoCompra, TipoProduto, UnidadeExibicao);
+codigos!(
+    Frequencia,
+    TipoMovimento,
+    Vinculo,
+    FormaPagamentoCompra,
+    TipoProduto,
+    UnidadeExibicao,
+    Canal,
+    FormaPagamento
+);
