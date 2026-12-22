@@ -85,6 +85,16 @@ pub fn texto(linha: &mut TableRow<'_, '_>, conteudo: impl Into<String>) {
     });
 }
 
+/// Selo de cliente fiel; com presente quando está na hora do brinde.
+pub fn selo_fiel(ui: &mut Ui, merece_brinde: bool, resumo: &str) {
+    let texto = if merece_brinde {
+        format!("{} Brinde", icones::GIFT)
+    } else {
+        format!("{} Fiel", icones::SEAL_CHECK)
+    };
+    ui.label(RichText::new(texto).size(13.0).strong().color(tema::texto_sucesso(ui))).on_hover_text(resumo);
+}
+
 /// Etiqueta colorida curta, como "Estoque baixo".
 pub fn etiqueta(ui: &mut Ui, conteudo: &str, alerta: bool) {
     let cor = if alerta { tema::texto_erro(ui) } else { tema::texto_sucesso(ui) };

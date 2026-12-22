@@ -2,7 +2,10 @@
 
 A definição completa está em [`migrations/001_inicial.sql`](../migrations/001_inicial.sql)
 e os dados iniciais em [`migrations/002_dados_iniciais.sql`](../migrations/002_dados_iniciais.sql).
-A [`003_cadastros.sql`](../migrations/003_cadastros.sql) acrescenta o dia das despesas mensais e os encargos CLT.
+A [`003_cadastros.sql`](../migrations/003_cadastros.sql) acrescenta o dia das despesas mensais e os encargos CLT, a
+[`004_percentual_unico.sql`](../migrations/004_percentual_unico.sql) traz o percentual único de impostos e a
+[`005_fidelidade_e_receitas.sql`](../migrations/005_fidelidade_e_receitas.sql), os clientes fiéis, os brindes e as
+receitas com quantidade a informar.
 
 Uma migração já distribuída nunca é editada: mudanças entram em um arquivo novo,
 registrado em `src/infrastructure/migracoes.rs`.
@@ -58,6 +61,8 @@ erDiagram
 - `insumo.estoque_atual` é atualizado por gatilho a cada `movimento_estoque`.
 - Movimentos de estoque não podem ser alterados nem excluídos; corrige-se com outro lançamento.
 - Um item de ficha é um insumo **ou** um produto, nunca ambos.
+- `ficha_item.quantidade` zero significa "a informar"; a receita fica sem custo até ser completada.
+- `venda_item.brinde`: item dado de presente, com preço zero e baixa normal no estoque.
 - Venda fiada exige cliente.
 - Datas inexistentes, como 30/02, são recusadas.
 
@@ -85,6 +90,6 @@ COFINS dão lugar a CBS e IBS sem alterar os meses anteriores.
 | Regime | Valores iniciais |
 |---|---|
 | Percentual único (padrão) | Um só % sobre o faturamento, começando em 4%, a confirmar |
-| MEI | DAS a informar (valor fixo) |
+| MEI | DAS calculado pelas regras do ano (`src/domain/mei.rs`), salvo se o usuário fixar um valor |
 | Simples Nacional | DAS 4,00%, 1ª faixa do Anexo I |
 | Lucro Presumido | PIS 0,65% e COFINS 3,00% até 31/12/2026; IRPJ 15% e CSLL 9%; ISS, ICMS, CBS e IBS a informar |

@@ -25,6 +25,14 @@ pub fn categorias(conexao: &Connection) -> Resultado<Vec<CategoriaProduto>> {
     )
 }
 
+pub fn criar_categoria(conexao: &Connection, c: &CategoriaProduto) -> Resultado<Id> {
+    conexao.execute(
+        "INSERT INTO categoria_produto (nome, tipo, bebida_alcoolica) VALUES (?1, ?2, ?3)",
+        params![c.nome, c.tipo, c.bebida_alcoolica],
+    )?;
+    Ok(conexao.last_insert_rowid())
+}
+
 pub fn listar(conexao: &Connection) -> Resultado<Vec<Produto>> {
     let mut fichas: HashMap<Id, Vec<FichaItem>> = HashMap::new();
     let linhas = consultar(

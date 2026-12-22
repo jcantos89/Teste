@@ -55,7 +55,10 @@ fn pedido(itens: &[(&[Id], i64)]) -> Pedido {
         forma_pagamento: FormaPagamento::Pix,
         desconto: Dinheiro::ZERO,
         taxa_entrega: Dinheiro::ZERO,
-        itens: itens.iter().map(|&(s, unidades)| ItemPedido { sabores: s.to_vec(), unidades }).collect(),
+        itens: itens
+            .iter()
+            .map(|&(s, unidades)| ItemPedido { sabores: s.to_vec(), unidades, brinde: false })
+            .collect(),
     }
 }
 

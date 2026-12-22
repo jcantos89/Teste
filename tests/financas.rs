@@ -38,7 +38,7 @@ fn loja_com_vendas() -> Ambiente {
                 forma_pagamento,
                 desconto: Dinheiro::ZERO,
                 taxa_entrega: Dinheiro::ZERO,
-                itens: vec![ItemPedido { sabores: vec![pizza], unidades: 1 }],
+                itens: vec![ItemPedido { sabores: vec![pizza], unidades: 1, brinde: false }],
             })
             .unwrap();
     }
@@ -170,7 +170,7 @@ fn exporta_planilhas_e_pdf() {
     assert!(vendas.contains(";Ana;Balcão;Fiado;1× =Pizza;0,00;0,00;50,00;20,00;Concluída\r\n"), "{vendas}");
     assert!(exportar(Relatorio::Despesas).1.contains(";Aluguel;Aluguel;100,00;"));
     assert!(exportar(Relatorio::Insumos).1.contains("Muçarela;"));
-    assert!(exportar(Relatorio::Clientes).1.contains("Ana;(11) 98765-4321;;;;;2;100,00;50,00;"));
+    assert!(exportar(Relatorio::Clientes).1.contains("Ana;(11) 98765-4321;;;;;Não;2;100,00;50,00;"));
 
     let pdf = pasta.join("mes.pdf");
     a.app.relatorio_do_mes(hoje, &pdf).unwrap();

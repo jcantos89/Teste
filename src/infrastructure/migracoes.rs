@@ -9,6 +9,7 @@ const PASSOS: &[M<'static>] = &[
     M::up(include_str!("../../migrations/002_dados_iniciais.sql")),
     M::up(include_str!("../../migrations/003_cadastros.sql")),
     M::up(include_str!("../../migrations/004_percentual_unico.sql")),
+    M::up(include_str!("../../migrations/005_fidelidade_e_receitas.sql")),
 ];
 
 pub const VERSAO_ATUAL: usize = PASSOS.len();

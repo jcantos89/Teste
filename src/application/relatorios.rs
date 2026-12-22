@@ -162,6 +162,7 @@ impl Aplicacao {
 
     fn planilha_de_clientes(&self) -> Resultado<Planilha> {
         let historico = self.historico_dos_clientes()?;
+        let regra = self.regra_de_fidelidade()?;
         let linhas = self.clientes()?.into_iter().filter(|c| c.ativo).map(|c| {
             let h = historico.get(&c.id).copied().unwrap_or_default();
             let tags: Vec<&str> = c.tags.iter().map(|t| t.nome.as_str()).collect();
@@ -172,6 +173,7 @@ impl Aplicacao {
                 texto(&c.bairro),
                 c.aniversario.map(data::escrever_aniversario).unwrap_or_default(),
                 texto(&tags.join(", ")),
+                if regra.fiel(c.fiel, &h) { "Sim" } else { "Não" }.to_owned(),
                 h.pedidos.to_string(),
                 valor(h.total),
                 valor(h.ticket_medio()),
@@ -187,6 +189,7 @@ impl Aplicacao {
                 "Bairro",
                 "Aniversário",
                 "Tags",
+                "Cliente fiel",
                 "Pedidos",
                 "Total gasto",
                 "Ticket médio",

@@ -4,6 +4,7 @@ mod dashboard;
 mod despesas;
 mod estoque;
 mod financas;
+mod formularios;
 mod funcionarios;
 mod impostos;
 mod insumos;

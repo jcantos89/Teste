@@ -59,7 +59,7 @@ pub fn listar(conexao: &Connection, filtro: Filtro) -> Resultado<Vec<Venda>> {
 
     let mut itens: HashMap<Id, Vec<VendaItem>> = HashMap::new();
     let sql = format!(
-        "SELECT i.id, i.venda_id, i.produto_id, i.descricao, i.quantidade, i.preco_unitario, i.custo_unitario
+        "SELECT i.id, i.venda_id, i.produto_id, i.descricao, i.quantidade, i.preco_unitario, i.custo_unitario, i.brinde
            FROM venda_item i JOIN venda v ON v.id = i.venda_id
           WHERE {onde} ORDER BY i.id"
     );
@@ -70,6 +70,7 @@ pub fn listar(conexao: &Connection, filtro: Filtro) -> Resultado<Vec<Venda>> {
             quantidade: l.get(4)?,
             preco_unitario: l.get(5)?,
             custo_unitario: l.get(6)?,
+            brinde: l.get(7)?,
             sabores: sabores.remove(&l.get(0)?).unwrap_or_default(),
         };
         Ok((l.get::<_, Id>(1)?, item))
@@ -111,9 +112,9 @@ pub fn inserir(conexao: &Connection, v: &Venda) -> Resultado<Id> {
     let venda = conexao.last_insert_rowid();
     for i in &v.itens {
         conexao.execute(
-            "INSERT INTO venda_item (venda_id, produto_id, descricao, quantidade, preco_unitario, custo_unitario)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![venda, i.produto_id, i.descricao, i.quantidade, i.preco_unitario, i.custo_unitario],
+            "INSERT INTO venda_item (venda_id, produto_id, descricao, quantidade, preco_unitario, custo_unitario, brinde)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![venda, i.produto_id, i.descricao, i.quantidade, i.preco_unitario, i.custo_unitario, i.brinde],
         )?;
         let item = conexao.last_insert_rowid();
         for s in &i.sabores {
@@ -149,12 +150,24 @@ pub fn inserir_recebimento(conexao: &Connection, r: &RecebimentoFiado) -> Result
     Ok(conexao.last_insert_rowid())
 }
 
-pub fn historico_por_cliente(conexao: &Connection) -> Resultado<HashMap<Id, HistoricoCliente>> {
+/// `desde` é o início do período da regra de fidelidade.
+pub fn historico_por_cliente(
+    conexao: &Connection,
+    desde: NaiveDate,
+) -> Resultado<HashMap<Id, HistoricoCliente>> {
     let linhas = consultar(
         conexao,
-        "SELECT cliente_id, count(*), sum(total), max(data_hora)
-           FROM venda WHERE cliente_id IS NOT NULL AND status = 'concluida' GROUP BY cliente_id",
-        [],
+        "SELECT v.cliente_id, count(*), sum(v.total), max(v.data_hora),
+                sum(v.total > 0 AND v.data_hora >= ?1),
+                b.ultimo,
+                sum(v.total > 0 AND (b.ultimo IS NULL OR v.data_hora > b.ultimo))
+           FROM venda v
+           LEFT JOIN (SELECT x.cliente_id AS id, max(x.data_hora) AS ultimo
+                        FROM venda x JOIN venda_item i ON i.venda_id = x.id
+                       WHERE i.brinde = 1 AND x.status = 'concluida' GROUP BY x.cliente_id) b
+                  ON b.id = v.cliente_id
+          WHERE v.cliente_id IS NOT NULL AND v.status = 'concluida' GROUP BY v.cliente_id",
+        params![desde.to_string()],
         |l| {
             Ok((
                 l.get(0)?,
@@ -162,6 +175,9 @@ pub fn historico_por_cliente(conexao: &Connection) -> Resultado<HashMap<Id, Hist
                     pedidos: l.get::<_, u32>(1)? as usize,
                     total: l.get(2)?,
                     ultima: l.get(3)?,
+                    recentes: l.get::<_, u32>(4)? as usize,
+                    ultimo_brinde: l.get(5)?,
+                    desde_o_brinde: l.get::<_, u32>(6)? as usize,
                 },
             ))
         },

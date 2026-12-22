@@ -5,18 +5,21 @@ use eframe::egui::Ui;
 use egui_extras::Column;
 use egui_phosphor::regular as icones;
 
+use super::formularios::{
+    Desfecho, FormularioFornecedor, FormularioInsumo, concluir, preco, seletor_fornecedor,
+};
 use super::{Contexto, excluir_cadastro, nome_na_lista};
 use crate::application::cadastros::{Cadastro, Lista};
 use crate::domain::data;
 use crate::domain::dinheiro::Dinheiro;
 use crate::domain::insumo::{Compra, CompraItem, FormaPagamentoCompra, Fornecedor, Insumo};
-use crate::domain::quantidade::{CustoUnitario, Quantidade, UnidadeExibicao};
+use crate::domain::quantidade::Quantidade;
 use crate::domain::texto::combina;
 use crate::domain::{Id, NOVO};
 use crate::erro::Resultado;
 use crate::ui::componentes::campo::Campo;
 use crate::ui::componentes::janela::{Acao, confirmar, formulario};
-use crate::ui::componentes::seletor::{SeletorComCriacao, filtro_categoria, seletor};
+use crate::ui::componentes::seletor::{filtro_categoria, seletor};
 use crate::ui::componentes::{botao, lista};
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -48,95 +51,10 @@ struct Dados {
 
 enum Janela {
     Insumo(Box<FormularioInsumo>),
-    Compra(FormularioCompra),
+    Compra(Box<FormularioCompra>),
     Fornecedor(FormularioFornecedor),
     Excluir(Cadastro, Id, String),
     CancelarCompra(Compra),
-}
-
-struct FormularioInsumo {
-    original: Option<Insumo>,
-    nome: Campo,
-    categoria: Option<Id>,
-    seletor: SeletorComCriacao,
-    unidade: UnidadeExibicao,
-    por_caixa: Campo,
-    custo: Campo,
-    estoque: Campo,
-    minimo: Campo,
-    fornecedor: Option<Id>,
-}
-
-impl FormularioInsumo {
-    fn novo(categoria: Option<Id>) -> Self {
-        Self {
-            original: None,
-            nome: Campo::default(),
-            categoria,
-            seletor: SeletorComCriacao::default(),
-            unidade: UnidadeExibicao::Quilo,
-            por_caixa: Campo::novo("12"),
-            custo: Campo::default(),
-            estoque: Campo::default(),
-            minimo: Campo::default(),
-            fornecedor: None,
-        }
-    }
-
-    fn de(i: &Insumo) -> Self {
-        Self {
-            nome: Campo::novo(&i.nome),
-            unidade: i.unidade,
-            por_caixa: Campo::novo(i.fator_conversao.to_string()),
-            custo: Campo::dinheiro(preco(i)),
-            minimo: Campo::novo(i.estoque_minimo.escrever(i.fator_conversao)),
-            fornecedor: i.fornecedor_id,
-            original: Some(i.clone()),
-            ..Self::novo(Some(i.categoria_id))
-        }
-    }
-
-    fn ler(&mut self) -> Option<Insumo> {
-        let nome = self.nome.ler_obrigatorio();
-        let fator = match self.unidade.fator_fixo() {
-            Some(fator) => Some(fator),
-            None => self.por_caixa.ler(|t| match t.trim().parse::<i64>() {
-                Ok(n) if (1..=10_000).contains(&n) => Ok(n),
-                _ => Err("Digite um número inteiro, como 12."),
-            }),
-        }?;
-        let custo = self.custo.ler_opcional(|t| {
-            let valor = t.parse::<Dinheiro>()?;
-            CustoUnitario::de_preco(valor, fator).ok_or(crate::erro::ErroNumero::GrandeDemais)
-        });
-        let ler_quantidade = |campo: &mut Campo| {
-            campo.ler_opcional(|t| Quantidade::ler(t, fator)).map(Option::unwrap_or_default)
-        };
-        let estoque = ler_quantidade(&mut self.estoque);
-        let minimo = ler_quantidade(&mut self.minimo);
-        // O campo mostra o custo arredondado; se não foi mexido, vale o exato.
-        let inalterado = self
-            .original
-            .as_ref()
-            .filter(|o| o.fator_conversao == fator && Campo::dinheiro(preco(o)).texto == self.custo.texto);
-        let custo_medio = match inalterado {
-            Some(original) => original.custo_medio,
-            None => custo?.unwrap_or_default(),
-        };
-        Some(Insumo {
-            id: self.original.as_ref().map_or(NOVO, |o| o.id),
-            nome: nome?,
-            categoria_id: self.categoria?,
-            unidade: self.unidade,
-            fator_conversao: fator,
-            custo_medio,
-            custo_ultima_compra: CustoUnitario::ZERO,
-            estoque_atual: estoque?,
-            estoque_minimo: minimo?,
-            fornecedor_id: self.fornecedor,
-            ativo: true,
-        })
-    }
 }
 
 #[derive(Default)]
@@ -153,6 +71,8 @@ struct FormularioCompra {
     paga: bool,
     vencimento: Campo,
     linhas: Vec<LinhaCompra>,
+    novo_insumo: Option<FormularioInsumo>,
+    novo_fornecedor: Option<FormularioFornecedor>,
 }
 
 impl FormularioCompra {
@@ -164,6 +84,8 @@ impl FormularioCompra {
             paga: true,
             vencimento: Campo::data(hoje),
             linhas: vec![LinhaCompra { insumo: insumo.map(|i| i.id), ..LinhaCompra::default() }],
+            novo_insumo: None,
+            novo_fornecedor: None,
         }
     }
 
@@ -206,14 +128,6 @@ impl FormularioCompra {
     }
 }
 
-#[derive(Default)]
-struct FormularioFornecedor {
-    id: Id,
-    nome: Campo,
-    telefone: Campo,
-    observacoes: Campo,
-}
-
 impl Tela {
     pub fn recarregar(&mut self) {
         self.dados = None;
@@ -253,11 +167,10 @@ impl Tela {
         let mut abrir = None;
         ui.horizontal_wrapped(|ui| {
             if lista::botao_novo(ui, "Novo insumo") {
-                let categoria = dados.categorias.first().map(|(id, _)| *id);
-                abrir = Some(Janela::Insumo(Box::new(FormularioInsumo::novo(categoria))));
+                abrir = Some(Janela::Insumo(Box::default()));
             }
             if ui.button("Registrar compra").clicked() {
-                abrir = Some(Janela::Compra(FormularioCompra::novo(c.app.hoje(), None)));
+                abrir = Some(Janela::Compra(Box::new(FormularioCompra::novo(c.app.hoje(), None))));
             }
             lista::busca(ui, &mut self.busca, "Buscar por nome");
             filtro_categoria(
@@ -332,7 +245,7 @@ impl Tela {
                         return;
                     }
                     if botao::icone(ui, icones::SHOPPING_CART, "Registrar compra deste insumo") {
-                        abrir = Some(Janela::Compra(FormularioCompra::novo(c.app.hoje(), Some(i))));
+                        abrir = Some(Janela::Compra(Box::new(FormularioCompra::novo(c.app.hoje(), Some(i)))));
                     }
                     if botao::icone(ui, icones::PENCIL_SIMPLE, "Editar") {
                         abrir = Some(Janela::Insumo(Box::new(FormularioInsumo::de(i))));
@@ -360,7 +273,7 @@ impl Tela {
         let mut pagar = None;
         ui.horizontal(|ui| {
             if lista::botao_novo(ui, "Registrar compra") {
-                abrir = Some(Janela::Compra(FormularioCompra::novo(hoje, None)));
+                abrir = Some(Janela::Compra(Box::new(FormularioCompra::novo(hoje, None))));
             }
             lista::busca(ui, &mut self.busca, "Buscar por insumo ou fornecedor");
         });
@@ -500,12 +413,7 @@ impl Tela {
                         return;
                     }
                     if botao::icone(ui, icones::PENCIL_SIMPLE, "Editar") {
-                        abrir = Some(Janela::Fornecedor(FormularioFornecedor {
-                            id: f.id,
-                            nome: Campo::novo(&f.nome),
-                            telefone: Campo::novo(&f.telefone),
-                            observacoes: Campo::novo(&f.observacoes),
-                        }));
+                        abrir = Some(Janela::Fornecedor(FormularioFornecedor::de(f)));
                     }
                     if botao::icone(ui, icones::TRASH, "Excluir") {
                         abrir = Some(Janela::Excluir(Cadastro::Fornecedor, f.id, f.nome.clone()));
@@ -527,9 +435,9 @@ impl Tela {
         let (Some(mut janela), Some(dados)) = (self.aberta.take(), &self.dados) else { return };
         let mut mudou = false;
         let manter = match &mut janela {
-            Janela::Insumo(f) => mostrar_insumo(ui, c, f, dados, &mut mudou),
-            Janela::Compra(f) => mostrar_compra(ui, c, f, dados),
-            Janela::Fornecedor(f) => mostrar_fornecedor(ui, c, f),
+            Janela::Insumo(f) => f.mostrar(ui, c) == Desfecho::Aberta,
+            Janela::Compra(f) => mostrar_compra(ui, c, f, dados, &mut mudou),
+            Janela::Fornecedor(f) => f.mostrar(ui, c) == Desfecho::Aberta,
             Janela::Excluir(tipo, id, nome) => {
                 let mensagem = format!("\"{nome}\" sairá da lista.");
                 match confirmar(ui.ctx(), "Excluir cadastro?", &mensagem, "Excluir") {
@@ -567,79 +475,25 @@ impl Tela {
     }
 }
 
-// As funções abaixo devolvem verdadeiro enquanto a janela deve continuar aberta.
-
-fn mostrar_insumo(
+/// Verdadeiro enquanto a janela deve continuar aberta.
+fn mostrar_compra(
     ui: &mut Ui,
     c: &mut Contexto<'_>,
-    f: &mut FormularioInsumo,
+    f: &mut FormularioCompra,
     dados: &Dados,
     mudou: &mut bool,
 ) -> bool {
-    let novo = f.original.is_none();
-    let mut criar = None;
-    let titulo = if novo { "Novo insumo" } else { "Editar insumo" };
-    let acao = formulario(ui.ctx(), titulo, 540.0, "Salvar", |ui| {
-        f.nome.mostrar(ui, "Nome *");
-        ui.columns(2, |col| {
-            criar = f.seletor.mostrar(&mut col[0], "Categoria", &mut f.categoria, &dados.categorias);
-            let unidades: Vec<_> =
-                UnidadeExibicao::TODOS.iter().map(|&u| (u, u.rotulo().to_owned())).collect();
-            let mut unidade = Some(f.unidade);
-            seletor(&mut col[1], "Unidade de compra", "unidade", &mut unidade, &unidades, "");
-            f.unidade = unidade.unwrap_or(f.unidade);
-        });
-        if f.unidade.fator_fixo().is_none() {
-            f.por_caixa.mostrar(ui, "Unidades em cada caixa *");
-        }
-        let un = f.unidade.codigo();
-        ui.columns(if novo { 3 } else { 2 }, |col| {
-            f.custo.mostrar_dinheiro(&mut col[0], &format!("Custo por {un}"));
-            f.minimo.mostrar(&mut col[1], &format!("Avisar com menos de ({un})"));
-            if novo {
-                f.estoque.mostrar(&mut col[2], &format!("Estoque de hoje ({un})"));
-            }
-        });
-        if !novo {
-            ui.weak("O estoque muda pelas compras. O custo médio é recalculado a cada uma delas.");
-        }
-        seletor_fornecedor(ui, &mut f.fornecedor, dados);
-    });
-    if let Some(nome) = criar {
-        let resultado = c.app.criar_item_da_lista(Lista::CategoriaInsumo, &nome);
-        if let Some(id) = c.avisos.conferir(resultado) {
-            f.categoria = Some(id);
-        }
-        *mudou = true;
-    }
-    match acao {
-        Acao::Nada => true,
-        Acao::Fechar => false,
-        Acao::Salvar => {
-            let Some(insumo) = f.ler() else { return true };
-            let resultado = c.app.salvar_insumo(&insumo);
-            let salvou = c.avisos.conferir(resultado).is_some();
-            if salvou {
-                c.avisos.sucesso("Insumo salvo.");
-            }
-            !salvou
-        }
-    }
-}
-
-fn mostrar_compra(ui: &mut Ui, c: &mut Contexto<'_>, f: &mut FormularioCompra, dados: &Dados) -> bool {
     let insumos: HashMap<Id, &Insumo> = dados.insumos.iter().map(|i| (i.id, i)).collect();
     let opcoes: Vec<(Id, String)> =
         dados.insumos.iter().filter(|i| i.ativo).map(|i| (i.id, i.nome.clone())).collect();
     let acao = formulario(ui.ctx(), "Registrar compra", 640.0, "Registrar compra", |ui| {
         ui.columns(2, |col| {
             f.data.mostrar_data(&mut col[0], "Data *");
-            seletor_fornecedor(&mut col[1], &mut f.fornecedor, dados);
+            if seletor_fornecedor(&mut col[1], &mut f.fornecedor, &dados.fornecedores) {
+                f.novo_fornecedor = Some(FormularioFornecedor::default());
+            }
         });
         ui.separator();
-        if opcoes.is_empty() {
-            ui.label("Cadastre um insumo antes de registrar a compra.");
-        }
         let mut remover = None;
         let varias = f.linhas.len() > 1;
         for (i, linha) in f.linhas.iter_mut().enumerate() {
@@ -674,6 +528,9 @@ fn mostrar_compra(ui: &mut Ui, c: &mut Contexto<'_>, f: &mut FormularioCompra, d
             if ui.button(format!("{} Adicionar item", icones::PLUS)).clicked() {
                 f.linhas.push(LinhaCompra::default());
             }
+            if ui.button(format!("{} Cadastrar insumo", icones::PLUS)).clicked() {
+                f.novo_insumo = Some(FormularioInsumo::default());
+            }
             ui.strong(format!("Total: {}", f.total()));
         });
         ui.separator();
@@ -688,6 +545,24 @@ fn mostrar_compra(ui: &mut Ui, c: &mut Contexto<'_>, f: &mut FormularioCompra, d
             f.vencimento.mostrar_data(ui, "Vencimento *");
         }
     });
+    if let Some(novo) = &mut f.novo_insumo {
+        let desfecho = novo.mostrar(ui, c);
+        if let Some(id) = concluir(&mut f.novo_insumo, desfecho) {
+            // Entra na primeira linha sem insumo, ou em uma nova.
+            match f.linhas.iter_mut().find(|l| l.insumo.is_none()) {
+                Some(linha) => linha.insumo = Some(id),
+                None => f.linhas.push(LinhaCompra { insumo: Some(id), ..LinhaCompra::default() }),
+            }
+            *mudou = true;
+        }
+    }
+    if let Some(novo) = &mut f.novo_fornecedor {
+        let desfecho = novo.mostrar(ui, c);
+        if let Some(id) = concluir(&mut f.novo_fornecedor, desfecho) {
+            f.fornecedor = Some(id);
+            *mudou = true;
+        }
+    }
     match acao {
         Acao::Nada => true,
         Acao::Fechar => false,
@@ -704,52 +579,4 @@ fn mostrar_compra(ui: &mut Ui, c: &mut Contexto<'_>, f: &mut FormularioCompra, d
             !salvou
         }
     }
-}
-
-fn mostrar_fornecedor(ui: &mut Ui, c: &mut Contexto<'_>, f: &mut FormularioFornecedor) -> bool {
-    let titulo = if f.id == NOVO { "Novo fornecedor" } else { "Editar fornecedor" };
-    let acao = formulario(ui.ctx(), titulo, 440.0, "Salvar", |ui| {
-        f.nome.mostrar(ui, "Nome *");
-        f.telefone.mostrar(ui, "Telefone");
-        f.observacoes.mostrar_multilinha(ui, "Observações");
-    });
-    match acao {
-        Acao::Nada => true,
-        Acao::Fechar => false,
-        Acao::Salvar => {
-            let Some(nome) = f.nome.ler_obrigatorio() else { return true };
-            let fornecedor = Fornecedor {
-                id: f.id,
-                nome,
-                telefone: f.telefone.texto.clone(),
-                observacoes: f.observacoes.texto.trim().to_owned(),
-                ativo: true,
-            };
-            let resultado = c.app.salvar_fornecedor(&fornecedor);
-            let salvou = c.avisos.conferir(resultado).is_some();
-            if salvou {
-                c.avisos.sucesso("Fornecedor salvo.");
-            }
-            !salvou
-        }
-    }
-}
-
-fn seletor_fornecedor(ui: &mut Ui, valor: &mut Option<Id>, dados: &Dados) {
-    let atual = *valor;
-    let mut opcoes: Vec<(Option<Id>, String)> = vec![(None, "Nenhum".to_owned())];
-    opcoes.extend(
-        dados
-            .fornecedores
-            .iter()
-            .filter(|f| f.ativo || Some(f.id) == atual)
-            .map(|f| (Some(f.id), f.nome.clone())),
-    );
-    let mut escolhido = Some(atual);
-    seletor(ui, "Fornecedor", "fornecedor", &mut escolhido, &opcoes, "Nenhum");
-    *valor = escolhido.flatten();
-}
-
-fn preco(i: &Insumo) -> Dinheiro {
-    i.custo_medio.preco_por(i.fator_conversao).unwrap_or_default()
 }

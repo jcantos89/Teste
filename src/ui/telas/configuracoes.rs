@@ -6,6 +6,7 @@ use eframe::egui::{ScrollArea, Ui};
 use crate::application::Aplicacao;
 use crate::domain::configuracao::Tema;
 use crate::domain::data;
+use crate::domain::fidelidade::RegraFidelidade;
 use crate::domain::venda::RegraMeioAMeio;
 use crate::erro::Resultado;
 use crate::ui::componentes::botao;
@@ -21,6 +22,8 @@ pub struct Tela {
     backup: Option<Backup>,
     /// Arquivo escolhido, à espera da confirmação.
     restaurar: Option<PathBuf>,
+    fidelidade: Option<(Campo, Campo, Campo)>,
+    confirmar_cardapio: bool,
 }
 
 struct Backup {
@@ -43,15 +46,19 @@ impl Tela {
     pub fn recarregar(&mut self) {
         self.estabelecimento = None;
         self.backup = None;
+        self.fidelidade = None;
     }
 
     pub fn mostrar(&mut self, ui: &mut Ui, c: &mut Contexto<'_>) {
         ScrollArea::vertical().show(ui, |ui| {
             self.mostrar_estabelecimento(ui, c);
             self.mostrar_backup(ui, c);
+            self.mostrar_fidelidade(ui, c);
+            self.mostrar_cardapio(ui);
             mostrar_preferencias(ui, c);
         });
         self.confirmar_restauracao(ui, c);
+        self.carregar_cardapio(ui, c);
     }
 
     fn mostrar_backup(&mut self, ui: &mut Ui, c: &mut Contexto<'_>) {
@@ -122,6 +129,73 @@ impl Tela {
                 self.backup = Some(Backup { ligado, pasta, existentes });
             }
         });
+    }
+
+    fn mostrar_fidelidade(&mut self, ui: &mut Ui, c: &mut Contexto<'_>) {
+        if self.fidelidade.is_none() {
+            let lida = c.app.regra_de_fidelidade();
+            let Some(r) = c.avisos.conferir(lida) else { return };
+            self.fidelidade = Some((
+                Campo::novo(r.pedidos.to_string()),
+                Campo::novo(r.dias.to_string()),
+                Campo::novo(r.brinde),
+            ));
+        }
+        let Some((pedidos, dias, brinde)) = &mut self.fidelidade else { return };
+        let mut salvar = false;
+        cartao(ui, "Clientes fiéis", |ui| {
+            ui.label(
+                "Quem atinge esta regra ganha um selo no cadastro e na venda, com o lembrete do brinde.",
+            );
+            ui.columns(3, |col| {
+                pedidos.mostrar(&mut col[0], "Pedidos para ser fiel *");
+                dias.mostrar(&mut col[1], "Nos últimos quantos dias *");
+                brinde.mostrar(&mut col[2], "Brinde sugerido");
+            });
+            ui.weak("Depois de um brinde, o próximo é lembrado quando o cliente fizer de novo esse número de pedidos.");
+            salvar = botao::principal(ui, "Salvar regra").clicked();
+        });
+        if !salvar {
+            return;
+        }
+        let numero = |t: &str| t.trim().parse::<u32>().map_err(|_| "Digite um número inteiro, como 5.");
+        let (Some(pedidos), Some(dias)) = (pedidos.ler(numero), dias.ler(numero)) else { return };
+        let regra = RegraFidelidade { pedidos, dias, brinde: brinde.texto.clone() };
+        let resultado = c.app.salvar_regra_de_fidelidade(&regra);
+        if c.avisos.conferir(resultado).is_some() {
+            c.avisos.sucesso("Regra de fidelidade salva.");
+        }
+    }
+
+    fn mostrar_cardapio(&mut self, ui: &mut Ui) {
+        cartao(ui, "Cardápio dos panfletos", |ui| {
+            ui.label(
+                "Cadastra as pizzas, esfihas e bebidas dos seus panfletos com os ingredientes de cada uma, \
+                 sem preço nem estoque. O que já existe não muda.",
+            );
+            self.confirmar_cardapio |= ui.button("Carregar cardápio").clicked();
+        });
+    }
+
+    fn carregar_cardapio(&mut self, ui: &Ui, c: &mut Contexto<'_>) {
+        if !self.confirmar_cardapio {
+            return;
+        }
+        let mensagem = "Serão criados mais de 130 produtos e seus ingredientes. Se quiser poder voltar atrás, faça um backup antes.";
+        let Some(sim) = janela::confirmar(ui.ctx(), "Carregar o cardápio?", mensagem, "Carregar") else {
+            return;
+        };
+        self.confirmar_cardapio = false;
+        if !sim {
+            return;
+        }
+        let resultado = c.app.carregar_cardapio_do_panfleto();
+        if let Some(novos) = c.avisos.conferir(resultado) {
+            c.avisos.sucesso(format!(
+                "Cardápio carregado: {} produtos e {} insumos novos. Defina os preços em Produtos.",
+                novos.produtos, novos.insumos
+            ));
+        }
     }
 
     fn confirmar_restauracao(&mut self, ui: &Ui, c: &mut Contexto<'_>) {

@@ -1,7 +1,8 @@
 use std::fmt::Display;
 
 use chrono::NaiveDate;
-use eframe::egui::{Response, RichText, TextEdit, Ui};
+use eframe::egui::text::{CCursor, CCursorRange};
+use eframe::egui::{Align2, Response, RichText, TextEdit, Ui};
 
 use crate::domain::data;
 use crate::domain::dinheiro::Dinheiro;
@@ -125,12 +126,12 @@ impl Campo {
             return;
         }
         let Some(mut estado) = TextEdit::load_state(ui.ctx(), resposta.id) else { return };
-        let fim = eframe::egui::text::CCursor::new(self.texto.chars().count());
+        let fim = CCursor::new(self.texto.chars().count());
         let no_fim = estado.cursor.char_range().is_none_or(|r| r.primary.index == fim.index);
         if no_fim {
             self.texto = novo;
-            let fim = eframe::egui::text::CCursor::new(self.texto.chars().count());
-            estado.cursor.set_char_range(Some(eframe::egui::text::CCursorRange::one(fim)));
+            let fim = CCursor::new(self.texto.chars().count());
+            estado.cursor.set_char_range(Some(CCursorRange::one(fim)));
             estado.store(ui.ctx(), resposta.id);
         }
     }
@@ -155,6 +156,29 @@ impl Campo {
         })
         .inner
     }
+}
+
+/// Número inteiro para digitar direto, de 1 até `maximo`. Ao clicar, seleciona tudo.
+/// Fica em zero enquanto está vazio e volta a 1 se for deixado assim.
+pub fn inteiro(ui: &mut Ui, rotulo: &str, valor: &mut i64, maximo: i64) {
+    let id = ui.scope_id().with(("inteiro", rotulo));
+    let mut texto = if *valor > 0 { valor.to_string() } else { String::new() };
+    let mut saida =
+        TextEdit::singleline(&mut texto).id(id).desired_width(60.0).align(Align2::CENTER_CENTER).show(ui);
+    let resposta = &saida.response.response;
+    if resposta.gained_focus() {
+        let fim = CCursor::new(texto.chars().count());
+        saida.state.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(0), fim)));
+        saida.state.store(ui.ctx(), resposta.id);
+    }
+    if resposta.changed() {
+        let digitos: String = texto.chars().filter(char::is_ascii_digit).collect();
+        *valor = digitos.parse::<i64>().unwrap_or(if digitos.is_empty() { 0 } else { maximo }).min(maximo);
+    }
+    if resposta.lost_focus() && *valor <= 0 {
+        *valor = 1;
+    }
+    ui.ctx().accesskit_node_builder(resposta.id, |no| no.set_label(rotulo));
 }
 
 fn so_numero(valor: Dinheiro) -> String {

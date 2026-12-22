@@ -64,6 +64,8 @@ pub struct VendaItem {
     pub custo_unitario: CustoUnitario,
     /// Vazio quando o item tem um sabor só.
     pub sabores: Vec<Sabor>,
+    /// Presente para o cliente: sai do estoque, mas não é cobrado.
+    pub brinde: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -113,6 +115,11 @@ pub struct HistoricoCliente {
     pub pedidos: usize,
     pub total: Dinheiro,
     pub ultima: Option<NaiveDateTime>,
+    /// Pedidos pagos dentro do período da regra de fidelidade.
+    pub recentes: usize,
+    pub ultimo_brinde: Option<NaiveDateTime>,
+    /// Pedidos pagos depois do último brinde.
+    pub desde_o_brinde: usize,
 }
 
 impl HistoricoCliente {
@@ -230,6 +237,7 @@ mod testes {
             preco_unitario: Dinheiro::ZERO,
             custo_unitario: CustoUnitario::ZERO,
             sabores: dividir_sabores(sabores),
+            brinde: false,
         }
     }
 

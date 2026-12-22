@@ -18,5 +18,7 @@ pub struct Cliente {
     pub aniversario: Option<NaiveDate>,
     pub observacoes: String,
     pub ativo: bool,
+    /// Marcado como fiel pelo dono, mesmo sem atingir a regra.
+    pub fiel: bool,
     pub tags: Vec<Tag>,
 }

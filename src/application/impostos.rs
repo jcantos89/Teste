@@ -32,7 +32,11 @@ impl Aplicacao {
     /// Tributos do regime atual que valem no mês de `data`.
     pub fn tributos_do_mes(&self, data: NaiveDate) -> Resultado<Vec<TributoConfig>> {
         let mes = primeiro_dia_do_mes(data);
-        Ok(self.tributos()?.into_iter().filter(|t| t.vigente_em(mes)).collect())
+        let vigentes = self.tributos()?.into_iter().filter(|t| t.vigente_em(mes)).collect();
+        if self.regime()? == RegimeTributario::Mei {
+            return self.calcular_guia_mei(vigentes, mes);
+        }
+        Ok(vigentes)
     }
 
     pub fn impostos_do_mes(&self, data: NaiveDate) -> Resultado<EstimativaImpostos> {

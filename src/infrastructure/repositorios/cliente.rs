@@ -20,7 +20,7 @@ pub fn listar(conexao: &Connection) -> Resultado<Vec<Cliente>> {
     }
     let mut clientes = consultar(
         conexao,
-        "SELECT id, nome, telefone, endereco, bairro, aniversario, observacoes, ativo FROM cliente",
+        "SELECT id, nome, telefone, endereco, bairro, aniversario, observacoes, ativo, fiel FROM cliente",
         [],
         |l| {
             Ok(Cliente {
@@ -32,6 +32,7 @@ pub fn listar(conexao: &Connection) -> Resultado<Vec<Cliente>> {
                 aniversario: l.get(5)?,
                 observacoes: l.get(6)?,
                 ativo: l.get(7)?,
+                fiel: l.get(8)?,
                 tags: Vec::new(),
             })
         },
@@ -45,17 +46,17 @@ pub fn listar(conexao: &Connection) -> Resultado<Vec<Cliente>> {
 pub fn salvar(conexao: &Connection, c: &Cliente) -> Resultado<Id> {
     let id = if c.id == NOVO {
         conexao.execute(
-            "INSERT INTO cliente (nome, telefone, endereco, bairro, aniversario, observacoes)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![c.nome, c.telefone, c.endereco, c.bairro, c.aniversario, c.observacoes],
+            "INSERT INTO cliente (nome, telefone, endereco, bairro, aniversario, observacoes, fiel)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![c.nome, c.telefone, c.endereco, c.bairro, c.aniversario, c.observacoes, c.fiel],
         )?;
         conexao.last_insert_rowid()
     } else {
         conexao.execute(
             "UPDATE cliente SET nome = ?2, telefone = ?3, endereco = ?4, bairro = ?5, aniversario = ?6,
-                 observacoes = ?7
+                 observacoes = ?7, fiel = ?8
              WHERE id = ?1",
-            params![c.id, c.nome, c.telefone, c.endereco, c.bairro, c.aniversario, c.observacoes],
+            params![c.id, c.nome, c.telefone, c.endereco, c.bairro, c.aniversario, c.observacoes, c.fiel],
         )?;
         c.id
     };

@@ -133,6 +133,8 @@ pub struct Situacao {
     pub precos_a_revisar: usize,
     pub despesas_atrasadas: Dinheiro,
     pub fiado: Dinheiro,
+    /// Aviso sobre o limite anual de quem é MEI.
+    pub limite_mei: Option<String>,
 }
 
 /// Duas semanas: menos que isso, um dia atípico viraria "padrão".
@@ -143,6 +145,9 @@ pub fn observar(s: &Situacao) -> Vec<Observacao> {
     let mut lista = Vec::new();
     let plural =
         |n: usize, um: &str, varios: &str| if n == 1 { um.to_owned() } else { format!("{n} {varios}") };
+    if let Some(aviso) = &s.limite_mei {
+        lista.push(Observacao::nova(Tom::Alerta, aviso.clone()));
+    }
     if s.despesas_atrasadas > Dinheiro::ZERO {
         let texto = format!("Há {} em despesas atrasadas neste mês.", s.despesas_atrasadas);
         lista.push(Observacao::nova(Tom::Alerta, texto));
