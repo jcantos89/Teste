@@ -1,28 +1,160 @@
+use std::path::PathBuf;
+
+use chrono::NaiveDate;
 use eframe::egui::{ScrollArea, Ui};
 
+use crate::application::Aplicacao;
 use crate::domain::configuracao::Tema;
+use crate::domain::data;
 use crate::domain::venda::RegraMeioAMeio;
+use crate::erro::Resultado;
 use crate::ui::componentes::botao;
 use crate::ui::componentes::campo::Campo;
 use crate::ui::componentes::cartao::cartao;
+use crate::ui::componentes::janela;
 use crate::ui::telas::Contexto;
 use crate::ui::tema;
 
 #[derive(Default)]
 pub struct Tela {
     estabelecimento: Option<(Campo, Campo)>,
+    backup: Option<Backup>,
+    /// Arquivo escolhido, à espera da confirmação.
+    restaurar: Option<PathBuf>,
+}
+
+struct Backup {
+    ligado: bool,
+    pasta: PathBuf,
+    existentes: Vec<NaiveDate>,
+}
+
+impl Backup {
+    fn carregar(app: &Aplicacao) -> Resultado<Self> {
+        Ok(Self {
+            ligado: app.backup_automatico_ligado()?,
+            pasta: app.pasta_dos_backups()?,
+            existentes: app.backups_automaticos()?,
+        })
+    }
 }
 
 impl Tela {
     pub fn recarregar(&mut self) {
         self.estabelecimento = None;
+        self.backup = None;
     }
 
     pub fn mostrar(&mut self, ui: &mut Ui, c: &mut Contexto<'_>) {
         ScrollArea::vertical().show(ui, |ui| {
             self.mostrar_estabelecimento(ui, c);
+            self.mostrar_backup(ui, c);
             mostrar_preferencias(ui, c);
         });
+        self.confirmar_restauracao(ui, c);
+    }
+
+    fn mostrar_backup(&mut self, ui: &mut Ui, c: &mut Contexto<'_>) {
+        cartao(ui, "Backup", |ui| {
+            ui.horizontal(|ui| {
+                if botao::principal(ui, "Fazer backup agora").clicked()
+                    && let Some(pasta) = escolher_pasta("Onde salvar o backup")
+                {
+                    let resultado = c.app.fazer_backup(&pasta);
+                    if let Some(arquivo) = c.avisos.conferir(resultado) {
+                        c.avisos.sucesso(format!("Backup salvo em {}", arquivo.display()));
+                    }
+                }
+                if ui.button("Restaurar um backup").clicked() {
+                    self.restaurar = rfd::FileDialog::new()
+                        .set_title("Escolha o backup")
+                        .add_filter("Backup do Pizzaria Gestor", &["db"])
+                        .pick_file();
+                }
+            });
+            ui.add_space(8.0);
+
+            if self.backup.is_none() {
+                let lido = Backup::carregar(c.app);
+                self.backup = c.avisos.conferir(lido);
+            }
+            // Uma pasta que não abre não pode impedir de escolher outra.
+            let Backup { mut ligado, pasta, existentes } = self.backup.take().unwrap_or_else(|| Backup {
+                ligado: true,
+                pasta: PathBuf::new(),
+                existentes: Vec::new(),
+            });
+            let mut mudou = false;
+            if ui.checkbox(&mut ligado, "Fazer backup automático todos os dias").changed() {
+                let resultado = c.app.ligar_backup_automatico(ligado);
+                c.avisos.conferir(resultado);
+                mudou = true;
+            }
+            if ligado {
+                ui.weak("Um arquivo por dia, atualizado ao fechar o programa. Ficam guardados os 7 últimos.");
+                ui.monospace(pasta.display().to_string());
+                ui.horizontal(|ui| {
+                    let nova = if ui.button("Mudar a pasta").clicked() {
+                        escolher_pasta("Pasta dos backups automáticos").map(Some)
+                    } else if ui.button("Usar a pasta padrão").clicked() {
+                        Some(None)
+                    } else {
+                        None
+                    };
+                    if let Some(nova) = nova {
+                        let resultado = c.app.escolher_pasta_dos_backups(nova.as_deref());
+                        if c.avisos.conferir(resultado).is_some() {
+                            c.avisos.sucesso("Pasta dos backups salva.");
+                        }
+                        mudou = true;
+                    }
+                });
+                ui.label(match existentes.first() {
+                    Some(dia) => format!("Último backup automático: {}.", data::escrever(*dia)),
+                    None => "Nenhum backup automático nesta pasta ainda.".to_owned(),
+                });
+                ui.weak("Guarde também uma cópia em um pendrive: se o computador quebrar, os backups dele vão junto.");
+            }
+            if mudou {
+                let resultado = c.app.backup_do_dia();
+                c.avisos.conferir(resultado);
+            } else {
+                self.backup = Some(Backup { ligado, pasta, existentes });
+            }
+        });
+    }
+
+    fn confirmar_restauracao(&mut self, ui: &Ui, c: &mut Contexto<'_>) {
+        let Some(arquivo) = &self.restaurar else { return };
+        let mensagem = format!(
+            "Todos os dados atuais serão trocados pelos deste arquivo:\n\n{}\n\nAntes da troca, os dados de agora são guardados na pasta de backups deste computador.",
+            arquivo.display()
+        );
+        let Some(sim) = janela::confirmar(ui.ctx(), "Restaurar backup?", &mensagem, "Restaurar") else {
+            return;
+        };
+        let arquivo = self.restaurar.take().filter(|_| sim);
+        let Some(arquivo) = arquivo else { return };
+        let resultado = c.app.restaurar_backup(&arquivo);
+        if c.avisos.conferir(resultado).is_none() {
+            return;
+        }
+        c.dados_trocados = true;
+        let nome = c.app.nome_estabelecimento();
+        if let Some(nome) = c.avisos.conferir(nome) {
+            *c.nome_estabelecimento = nome;
+        }
+        let salvo = c.app.tema();
+        if let Some(salvo) = c.avisos.conferir(salvo) {
+            *c.tema = salvo;
+            tema::aplicar(ui.ctx(), salvo);
+        }
+        c.avisos.sucesso("Backup restaurado.");
+    }
+
+    #[cfg(test)]
+    pub fn pedir_restauracao(&mut self, arquivo: PathBuf) {
+        self.restaurar = Some(arquivo);
     }
 
     fn mostrar_estabelecimento(&mut self, ui: &mut Ui, c: &mut Contexto<'_>) {
@@ -49,6 +181,10 @@ impl Tela {
             self.recarregar();
         }
     }
+}
+
+fn escolher_pasta(titulo: &str) -> Option<PathBuf> {
+    rfd::FileDialog::new().set_title(titulo).pick_folder()
 }
 
 fn mostrar_preferencias(ui: &mut Ui, c: &mut Contexto<'_>) {

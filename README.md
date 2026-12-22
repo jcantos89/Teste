@@ -3,9 +3,8 @@
 CRM e gestão financeira para pizzaria e esfiharia. Roda inteiramente no seu
 computador, sem internet, e guarda tudo em um único arquivo.
 
-**Situação:** Etapa 5 de 6. Prontos: vendas, estoque, insumos, produtos com ficha técnica,
-clientes, funcionários, despesas, receitas, finanças, impostos, relatórios e o
-dashboard com gráficos. Faltam o backup e os dados de demonstração (Etapa 6).
+Tem vendas, estoque, insumos, produtos com ficha técnica, clientes, funcionários, despesas,
+receitas, finanças, impostos, relatórios, backup e um dashboard com gráficos.
 
 ## Compilar e executar
 
@@ -112,6 +111,7 @@ Cadastros com histórico não são apagados, apenas desativados. Marque "Mostrar
 | macOS | `~/Library/Application Support/PizzariaGestor` |
 
 - `pizzaria.db`: todos os seus dados. A tela Configurações mostra o caminho completo.
+- `backups`: os backups automáticos.
 - `erros.log`: criado somente se o programa falhar.
 - `config.toml`: opcional; crie-o para guardar o banco em outro lugar.
 
@@ -126,9 +126,45 @@ Evite pastas de rede ou sincronizadas (OneDrive, Google Drive): podem corromper 
 
 ## Backup e restauração
 
-Até a tela de backup chegar (Etapa 6), faça manualmente: **feche o programa** e copie
-`pizzaria.db` para um pendrive. Para restaurar, feche o programa e copie o arquivo de
-volta, guardando antes uma cópia do atual.
+Tudo fica em **Configurações**, no quadro **Backup**.
+
+**Automático.** Já vem ligado. O programa faz um backup por dia, ao abrir, e o atualiza ao
+fechar. Ficam guardados os 7 últimos, na pasta `backups`, ao lado dos dados. Se essa pasta não
+estiver disponível, um aviso aparece e o programa continua funcionando.
+
+**Manual.** Clique em "Fazer backup agora" e escolha a pasta, por exemplo a de um pendrive. O
+arquivo recebe a data e a hora no nome e nunca substitui outro.
+
+> Os backups automáticos ficam no mesmo computador. Se ele quebrar ou for roubado, vão junto.
+> Use "Mudar a pasta" para gravá-los em outro disco ou faça um backup manual por semana em um
+> pendrive guardado fora da loja.
+
+**Restaurar.** Clique em "Restaurar um backup", escolha o arquivo `.db` e confirme. O arquivo é
+conferido antes; se estiver danificado ou não for do programa, nada muda. Os dados que estavam
+em uso são guardados em `backups`, com o nome `pizzaria-antes-de-restaurar-...`, e podem ser
+restaurados do mesmo jeito. Esses arquivos não são apagados sozinhos.
+
+**Trocar de computador.** Instale o programa no novo, abra-o e restaure o último backup.
+
+**Se o programa não abrir** porque o banco está danificado: renomeie `pizzaria.db` (não o
+apague), abra o programa, que começará vazio, e restaure o último backup.
+
+## Conhecer com dados fictícios
+
+Abre uma pizzaria inventada, com 60 dias de vendas, compras e despesas:
+
+```bash
+cargo run --release -- --demo
+```
+
+No Windows, com o programa já compilado:
+
+```powershell
+.\target\release\pizzaria-gestor.exe --demo
+```
+
+Os dados fictícios ficam na pasta `demonstracao`, separados dos seus, e o menu mostra "Dados
+fictícios". Para recomeçar, feche o programa e apague essa pasta.
 
 ## Impostos e CBS
 

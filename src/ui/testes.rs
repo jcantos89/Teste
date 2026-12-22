@@ -431,3 +431,32 @@ fn dashboard_guia_quem_comeca_e_mostra_as_vendas() {
     assert!(j.mostra("Pizzas") && j.mostra("100,00%"));
     assert!(!j.mostra("Não foi possível"));
 }
+
+#[test]
+fn restaurar_backup_troca_os_dados_e_esvazia_o_pedido() {
+    let mut j = com_pizzas();
+    let pasta = tempfile::tempdir().unwrap();
+    let arquivo = j.app().fazer_backup(pasta.path()).unwrap();
+    j.clicar("Configurações");
+    assert!(j.mostra("Último backup automático"));
+    j.digitar("Nome do estabelecimento", "Outro nome");
+    j.clicar("Salvar dados");
+    j.clicar("Vendas");
+    j.clicar("Portuguesa (Grande)");
+    j.clicar("Configurações");
+
+    let abrir = |j: &mut Janela| {
+        j.tela.state_mut().as_mut().unwrap().telas.pedir_restauracao(arquivo.clone());
+        j.tela.run();
+    };
+    abrir(&mut j);
+    j.clicar("Voltar");
+    assert_eq!(j.app().nome_estabelecimento().unwrap(), "Outro nome");
+    abrir(&mut j);
+    j.clicar("Restaurar");
+    assert!(j.mostra("Backup restaurado.") && j.mostra("Minha Pizzaria"));
+    j.clicar("Vendas");
+    j.atalho(Key::S);
+    assert!(j.app().vendas(j.app().hoje(), j.app().hoje()).unwrap().is_empty());
+    assert!(j.mostra("Adicione pelo menos um produto."));
+}

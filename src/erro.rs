@@ -56,6 +56,9 @@ pub enum ErroApp {
     #[error("Não foi possível acessar \"{}\". Verifique se a pasta existe, se você tem permissão e se o arquivo não está aberto em outro programa.", caminho.display())]
     Arquivo { caminho: PathBuf, source: std::io::Error },
 
+    #[error("Não foi possível gravar o backup \"{}\". Verifique se há espaço e se a pasta aceita gravação.", caminho.display())]
+    Backup { caminho: PathBuf, source: std::io::Error },
+
     #[error("O arquivo de configuração \"{}\" tem um erro de escrita. Corrija-o ou apague-o para voltar ao padrão.\n\nDetalhe: {detalhe}", caminho.display())]
     ConfigInvalida { caminho: PathBuf, detalhe: String },
 

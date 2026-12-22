@@ -41,6 +41,7 @@ pub type Id = i64;
 pub const NOVO: Id = 0;
 
 pub mod analise;
+pub mod backup;
 pub mod cliente;
 pub mod cnpj;
 pub mod configuracao;

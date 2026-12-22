@@ -26,7 +26,7 @@ egui_extras = { version = "=0.38.1", default-features = false }
 pdf-writer = "=0.16.0"
 rfd = { version = "=0.18.0", default-features = false, features = ["xdg-portal"] }
 # A 0.44 ainda não é aceita pela rusqlite_migration 2.9.
-rusqlite = { version = "=0.43.0", features = ["bundled", "chrono"] }
+rusqlite = { version = "=0.43.0", features = ["backup", "bundled", "chrono"] }
 rusqlite_migration = "=2.9.0"
 serde = { version = "=1.0.230", features = ["derive"] }
 thiserror = "=2.0.21"

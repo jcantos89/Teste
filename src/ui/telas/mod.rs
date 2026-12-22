@@ -28,6 +28,8 @@ pub struct Contexto<'a> {
     pub tema: &'a mut Tema,
     /// Nome mostrado no menu.
     pub nome_estabelecimento: &'a mut String,
+    /// A tela liga isto depois de restaurar um backup.
+    pub dados_trocados: bool,
 }
 
 macro_rules! secoes {
@@ -84,6 +86,11 @@ pub struct Telas {
 }
 
 impl Telas {
+    #[cfg(test)]
+    pub fn pedir_restauracao(&mut self, arquivo: std::path::PathBuf) {
+        self.configuracoes.pedir_restauracao(arquivo);
+    }
+
     pub fn recarregar(&mut self) {
         self.dashboard.recarregar();
         self.vendas.recarregar();

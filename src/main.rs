@@ -6,7 +6,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use anyhow::Context;
+use anyhow::{Context, bail};
 use pizzaria_gestor::application::Aplicacao;
 use pizzaria_gestor::config::Pastas;
 use pizzaria_gestor::ui;
@@ -30,7 +30,14 @@ fn main() -> ExitCode {
 fn executar() -> anyhow::Result<()> {
     let pastas = Pastas::descobrir()?;
     registrar_falhas(pastas.arquivo_erros());
-    let aplicacao = Aplicacao::iniciar(&pastas)?;
+    let aplicacao = match std::env::args_os().nth(1) {
+        None => Aplicacao::iniciar(&pastas)?,
+        Some(opcao) if opcao == "--demo" => Aplicacao::iniciar_demonstracao(&pastas)?,
+        Some(outra) => bail!(
+            "Opção desconhecida: {}.\n\nUse --demo para abrir uma pizzaria fictícia, ou nenhuma opção para abrir os seus dados.",
+            outra.display()
+        ),
+    };
     ui::executar(aplicacao)
         .context("Não foi possível abrir a janela do programa. Atualize o driver de vídeo e tente de novo.")
 }
