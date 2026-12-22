@@ -1,0 +1,43 @@
+[package]
+name = "pizzaria-gestor"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "CRM e gestão financeira local para pizzaria e esfiharia"
+publish = false
+
+[dependencies]
+anyhow = "=1.0.105"
+chrono = { version = "=0.4.46", default-features = false, features = ["clock", "std"] }
+dirs = "=7.0.0"
+eframe = { version = "=0.38.1", default-features = false, features = [
+    "accesskit",
+    "clipboard",
+    "default_fonts",
+    "wayland",
+    "wgpu",
+    "x11",
+] }
+egui-phosphor = "=0.15.0"
+rfd = { version = "=0.18.0", default-features = false, features = ["xdg-portal"] }
+# A 0.44 ainda não é aceita pela rusqlite_migration 2.9.
+rusqlite = { version = "=0.43.0", features = ["bundled"] }
+rusqlite_migration = "=2.9.0"
+serde = { version = "=1.0.230", features = ["derive"] }
+thiserror = "=2.0.21"
+toml = "=1.2.3"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+
+[profile.release]
+lto = "thin"
+strip = true

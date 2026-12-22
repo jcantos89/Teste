@@ -1,0 +1,59 @@
+//! Erros com mensagens que podem ser mostradas ao usuário final.
+
+use std::path::PathBuf;
+
+use thiserror::Error;
+
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum ErroNumero {
+    #[error("Preencha este campo.")]
+    Vazio,
+    #[error("Digite um número válido, como 12,50.")]
+    Invalido,
+    #[error("Use no máximo {0} casas depois da vírgula.")]
+    CasasDemais(usize),
+    #[error("Este número é grande demais.")]
+    GrandeDemais,
+}
+
+#[derive(Debug, Error)]
+pub enum ErroApp {
+    #[error("Não foi possível localizar a pasta de dados do seu usuário neste computador.")]
+    PastaDoUsuarioNaoEncontrada,
+
+    #[error("Não foi possível acessar \"{}\". Verifique se a pasta existe e se você tem permissão.", caminho.display())]
+    Arquivo { caminho: PathBuf, source: std::io::Error },
+
+    #[error("O arquivo de configuração \"{}\" tem um erro de escrita. Corrija-o ou apague-o para voltar ao padrão.\n\nDetalhe: {detalhe}", caminho.display())]
+    ConfigInvalida { caminho: PathBuf, detalhe: String },
+
+    #[error("O arquivo \"{}\" não é um banco de dados válido ou está danificado. Restaure um backup.", .0.display())]
+    BancoInvalido(PathBuf),
+
+    #[error(
+        "Este banco de dados foi criado por uma versão mais nova do programa. Atualize o programa para abri-lo."
+    )]
+    BancoMaisNovo,
+
+    #[error("O banco de dados está sendo usado por outro programa. Feche as outras janelas e tente de novo.")]
+    BancoOcupado,
+
+    #[error("Não foi possível ler ou gravar os dados. Nenhuma informação anterior foi alterada.")]
+    Banco(#[source] rusqlite::Error),
+
+    #[error("Não foi possível preparar o banco de dados para esta versão do programa.")]
+    Migracao(#[source] rusqlite_migration::Error),
+}
+
+pub type Resultado<T> = Result<T, ErroApp>;
+
+impl From<rusqlite::Error> for ErroApp {
+    fn from(erro: rusqlite::Error) -> Self {
+        if banco_ocupado(&erro) { Self::BancoOcupado } else { Self::Banco(erro) }
+    }
+}
+
+pub(crate) fn banco_ocupado(erro: &rusqlite::Error) -> bool {
+    use rusqlite::ErrorCode::{DatabaseBusy, DatabaseLocked};
+    matches!(erro.sqlite_error_code(), Some(DatabaseBusy | DatabaseLocked))
+}

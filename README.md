@@ -1,0 +1,111 @@
+# Pizzaria Gestor
+
+CRM e gestão financeira para pizzaria e esfiharia. Roda inteiramente no seu
+computador, sem internet, e guarda tudo em um único arquivo.
+
+**Situação:** Etapa 1 de 6 (estrutura, banco de dados e modelos). O menu já
+navega e o tema pode ser trocado; as telas dos módulos chegam nas próximas etapas.
+
+## Compilar e executar
+
+É preciso ter o [Rust](https://rustup.rs). A versão correta (1.100.1) é baixada
+sozinha na primeira compilação, que precisa de internet. O programa pronto não precisa.
+
+### Windows 10 ou 11
+
+1. Instale o [Visual Studio Build Tools](https://visualstudio.microsoft.com/pt-br/visual-cpp-build-tools/)
+   e marque **Desenvolvimento para desktop com C++**.
+2. Instale o Rust pelo `rustup-init.exe`, aceitando as opções padrão.
+3. Na pasta do projeto, pelo PowerShell:
+
+```powershell
+cargo run --release
+```
+
+O programa fica em `target\release\pizzaria-gestor.exe`. Pode ser copiado para
+outro computador com Windows sem instalar mais nada. Como não é assinado
+digitalmente, o SmartScreen pode avisar na primeira abertura.
+
+Se aparecer "Não foi possível abrir a janela do programa", atualize o driver de vídeo.
+Se não resolver, tente outro modo gráfico (`gl` ou `vulkan`):
+
+```powershell
+$env:WGPU_BACKEND = "gl"; .\target\release\pizzaria-gestor.exe
+```
+
+### Linux (Debian/Ubuntu)
+
+```bash
+sudo apt install build-essential zenity
+```
+
+```bash
+cargo run --release
+```
+
+### macOS
+
+```bash
+xcode-select --install
+```
+
+```bash
+cargo run --release
+```
+
+### Testes
+
+```bash
+cargo test
+```
+
+## Onde ficam os dados
+
+| Sistema | Pasta |
+|---|---|
+| Windows | `%LOCALAPPDATA%\PizzariaGestor` |
+| Linux | `~/.local/share/PizzariaGestor` (configuração em `~/.config/PizzariaGestor`) |
+| macOS | `~/Library/Application Support/PizzariaGestor` |
+
+- `pizzaria.db`: todos os seus dados. A tela Configurações mostra o caminho completo.
+- `erros.log`: criado somente se o programa falhar.
+- `config.toml`: opcional; crie-o para guardar o banco em outro lugar.
+
+```toml
+# No Windows, use aspas simples por causa das barras invertidas.
+caminho_banco = 'D:\Loja\pizzaria.db'
+```
+
+A variável de ambiente `PIZZARIA_DIR` coloca configuração e dados em uma pasta só.
+
+Evite pastas de rede ou sincronizadas (OneDrive, Google Drive): podem corromper o banco.
+
+## Backup e restauração
+
+Até a tela de backup chegar (Etapa 6), faça manualmente: **feche o programa** e copie
+`pizzaria.db` para um pendrive. Para restaurar, feche o programa e copie o arquivo de
+volta, guardando antes uma cópia do atual.
+
+## Impostos e CBS
+
+O banco já guarda alíquotas por regime e período; a tela de edição chega na Etapa 4.
+Os valores iniciais são **pontos de partida, não orientação fiscal**, e ficam marcados
+como não confirmados. Veja [docs/schema.md](docs/schema.md#impostos).
+
+## Arquitetura
+
+```text
+ui  →  application  →  infrastructure  →  domain
+telas   casos de uso    SQLite             modelos e cálculos
+```
+
+A interface só chama `application`; os cálculos ficam em `domain`, sem banco nem tela.
+
+| Escolha | Motivo |
+|---|---|
+| `egui`/`eframe` | Um executável só, sem navegador embutido, com gráficos na mesma janela |
+| `wgpu` | Usa o DirectX no Windows, sem depender de driver OpenGL |
+| SQLite embutido | Sem servidor e sem instalar nada |
+| Inteiros para dinheiro e quantidade | Sem erros de arredondamento de ponto flutuante |
+| Ícones embutidos | Mesma aparência em qualquer computador |
+| `rusqlite` 0.43 | A 0.44 ainda não é aceita pela `rusqlite_migration` |
