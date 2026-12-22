@@ -1,0 +1,95 @@
+# Testa, compila e monta os instaladores. Um tag vX.Y.Z também cria o release, como
+# rascunho: ele só fica público quando alguém o publica.
+name: Instaladores
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: instaladores-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testar
+        run: cargo test --locked
+      - name: Compilar
+        run: cargo build --release --locked
+      - name: Conferir que não depende do Visual C++
+        shell: bash
+        run: |
+          if grep -aqi 'vcruntime140' target/release/pizzaria-gestor.exe; then
+            echo "O programa exigiria instalar o Visual C++." >&2; exit 1
+          fi
+      - name: Montar o MSI
+        shell: pwsh
+        run: |
+          $versao = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
+          ./instaladores/windows/montar.ps1 -Programa target/release/pizzaria-gestor.exe -Versao $versao -Saida saida
+      - name: Instalar, abrir e desinstalar
+        shell: pwsh
+        run: ./instaladores/windows/testar.ps1 (Get-ChildItem saida/*.msi).FullName
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: saida/*
+          if-no-files-found: error
+
+  linux:
+    # O mais antigo disponível: o programa roda desta versão da glibc em diante.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testar
+        run: cargo test --locked
+      - name: Compilar
+        run: cargo build --release --locked
+      - name: Montar o AppImage
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy desktop-file-utils xvfb mesa-vulkan-drivers libgl1-mesa-dri libxkbcommon-x11-0
+          versao=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          instaladores/linux/montar.sh target/release/pizzaria-gestor "$versao" saida
+      - name: Abrir o AppImage
+        run: instaladores/linux/testar.sh "$(realpath saida/*.AppImage)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: saida/*
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: saida
+          merge-multiple: true
+      - name: Criar o rascunho do release
+        run: |
+          cd saida
+          for arquivo in "PizzariaGestor-${TAG#v}-x64.msi" "PizzariaGestor-${TAG#v}-x86_64.AppImage"; do
+            [ -f "$arquivo" ] || { echo "O tag $TAG não bate com a versão do Cargo.toml." >&2; exit 1; }
+          done
+          sha256sum PizzariaGestor-* > SHA256SUMS.txt
+          gh release create "$TAG" --draft --verify-tag --title "Pizzaria Gestor ${TAG#v}" \
+            --notes-file "$GITHUB_WORKSPACE/instaladores/notas.md" PizzariaGestor-* SHA256SUMS.txt
