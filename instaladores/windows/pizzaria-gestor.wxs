@@ -12,7 +12,6 @@
 
     <Icon Id="icone.ico" SourceFile="$(var.Icone)" />
     <Property Id="ARPPRODUCTICON" Value="icone.ico" />
-    <Property Id="ARPNOMODIFY" Value="1" />
 
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="LocalAppDataFolder">
