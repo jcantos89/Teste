@@ -414,3 +414,20 @@ fn clientes_por_ordem_de_gasto() {
     j.escolher("Ordenar por", "Maior ticket médio");
     assert!(!j.mostra("Não foi possível"));
 }
+
+#[test]
+fn dashboard_guia_quem_comeca_e_mostra_as_vendas() {
+    let mut j = Janela::abrir();
+    assert!(j.mostra("Comece por aqui"));
+    j = com_pizzas();
+    j.clicar("Portuguesa (Grande)");
+    j.atalho(Key::S);
+    j.clicar("Dashboard");
+    assert!(!j.mostra("Comece por aqui"));
+    assert!(j.mostra("Já recebido: R$ 60,00") && j.mostra("O mais vendido do mês é Portuguesa (Grande)."));
+    for periodo in ["60 dias", "90 dias"] {
+        j.clicar(periodo);
+    }
+    assert!(j.mostra("Pizzas") && j.mostra("100,00%"));
+    assert!(!j.mostra("Não foi possível"));
+}

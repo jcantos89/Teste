@@ -1,4 +1,4 @@
-use chrono::{Datelike, Days, NaiveDate};
+use chrono::{Datelike, Days, NaiveDate, Weekday};
 
 use super::despesa::Frequencia;
 use crate::erro::ErroData;
@@ -114,6 +114,24 @@ const MESES: [&str; 12] = [
 pub fn mes_por_extenso(data: NaiveDate) -> String {
     let nome = MESES.get(data.month0() as usize).copied().unwrap_or_default();
     format!("{nome} de {}", data.year())
+}
+
+/// "dez/26", para o eixo dos gráficos.
+pub fn mes_abreviado(data: NaiveDate) -> String {
+    let nome = MESES.get(data.month0() as usize).copied().unwrap_or_default().to_lowercase();
+    format!("{}/{:02}", nome.chars().take(3).collect::<String>(), data.year() % 100)
+}
+
+pub fn nome_do_dia(dia: Weekday) -> &'static str {
+    match dia {
+        Weekday::Mon => "Segunda-feira",
+        Weekday::Tue => "Terça-feira",
+        Weekday::Wed => "Quarta-feira",
+        Weekday::Thu => "Quinta-feira",
+        Weekday::Fri => "Sexta-feira",
+        Weekday::Sat => "Sábado",
+        Weekday::Sun => "Domingo",
+    }
 }
 
 #[cfg(test)]

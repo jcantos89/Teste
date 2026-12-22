@@ -2,6 +2,8 @@ use chrono::NaiveDate;
 use rusqlite::{Connection, params};
 
 use super::listar;
+use crate::domain::analise::VendasDaHora;
+use crate::domain::dinheiro::Dinheiro;
 use crate::domain::financeiro::{Desempenho, Lancamento};
 use crate::erro::Resultado;
 
@@ -31,4 +33,48 @@ pub fn desempenho(conexao: &Connection, de: NaiveDate, ate: NaiveDate) -> Result
         |l| Ok(Desempenho { vendas: l.get(0)?, outras_receitas: l.get(1)?, custo: l.get(2)? }),
     )?;
     Ok(resultado)
+}
+
+/// Vendas concluídas do período, incluindo as duas datas, somadas por dia e hora.
+pub fn vendas_por_hora(conexao: &Connection, de: NaiveDate, ate: NaiveDate) -> Resultado<Vec<VendasDaHora>> {
+    listar(
+        conexao,
+        "SELECT date(v.data_hora) AS dia, CAST(strftime('%H', v.data_hora) AS INTEGER) AS hora,
+                count(*), sum(v.total),
+                (sum((SELECT coalesce(sum(i.quantidade * i.custo_unitario), 0)
+                        FROM venda_item i WHERE i.venda_id = v.id)) + 5000000) / 10000000
+           FROM venda v
+          WHERE v.status = 'concluida' AND v.data_hora >= ?1 AND v.data_hora < date(?2, '+1 day')
+          GROUP BY dia, hora ORDER BY dia, hora",
+        params![de, ate],
+        |l| {
+            Ok(VendasDaHora {
+                data: l.get(0)?,
+                hora: l.get(1)?,
+                pedidos: l.get(2)?,
+                total: l.get(3)?,
+                custo: l.get(4)?,
+            })
+        },
+    )
+}
+
+/// Valor dos itens vendidos no período por categoria de produto, antes de desconto e entrega.
+pub fn vendas_por_categoria(
+    conexao: &Connection,
+    de: NaiveDate,
+    ate: NaiveDate,
+) -> Resultado<Vec<(String, Dinheiro)>> {
+    listar(
+        conexao,
+        "SELECT c.nome, (sum(i.quantidade * i.preco_unitario) + 500) / 1000 AS valor
+           FROM venda_item i
+           JOIN venda v ON v.id = i.venda_id
+           JOIN produto p ON p.id = i.produto_id
+           JOIN categoria_produto c ON c.id = p.categoria_id
+          WHERE v.status = 'concluida' AND v.data_hora >= ?1 AND v.data_hora < date(?2, '+1 day')
+          GROUP BY c.id ORDER BY valor DESC, c.id",
+        params![de, ate],
+        |l| Ok((l.get(0)?, l.get(1)?)),
+    )
 }

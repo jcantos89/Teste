@@ -21,6 +21,7 @@ eframe = { version = "=0.38.1", default-features = false, features = [
     "x11",
 ] }
 egui-phosphor = "=0.15.0"
+egui_plot = "=0.39.0"
 egui_extras = { version = "=0.38.1", default-features = false }
 pdf-writer = "=0.16.0"
 rfd = { version = "=0.18.0", default-features = false, features = ["xdg-portal"] }

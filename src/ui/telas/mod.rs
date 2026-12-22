@@ -1,5 +1,6 @@
 mod clientes;
 mod configuracoes;
+mod dashboard;
 mod despesas;
 mod estoque;
 mod financas;
@@ -15,7 +16,6 @@ use eframe::egui::Ui;
 use egui_phosphor::regular as icones;
 
 use super::componentes::avisos::Avisos;
-use super::componentes::cartao::cartao;
 use crate::application::Aplicacao;
 use crate::application::cadastros::{Cadastro, Exclusao};
 use crate::domain::Id;
@@ -68,6 +68,7 @@ secoes! {
 /// Estado de cada tela, preservado ao trocar de seção.
 #[derive(Default)]
 pub struct Telas {
+    dashboard: dashboard::Tela,
     vendas: vendas::Tela,
     estoque: estoque::Tela,
     insumos: insumos::Tela,
@@ -84,6 +85,7 @@ pub struct Telas {
 
 impl Telas {
     pub fn recarregar(&mut self) {
+        self.dashboard.recarregar();
         self.vendas.recarregar();
         self.estoque.recarregar();
         self.insumos.recarregar();
@@ -99,9 +101,7 @@ impl Telas {
 
     pub fn mostrar(&mut self, secao: Secao, ui: &mut Ui, c: &mut Contexto<'_>) {
         match secao {
-            Secao::Dashboard => cartao(ui, "Em construção", |ui| {
-                ui.label("Esta tela será entregue na Etapa 5 do projeto.");
-            }),
+            Secao::Dashboard => self.dashboard.mostrar(ui, c),
             Secao::Vendas => self.vendas.mostrar(ui, c),
             Secao::Estoque => self.estoque.mostrar(ui, c),
             Secao::Insumos => self.insumos.mostrar(ui, c),

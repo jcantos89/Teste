@@ -21,6 +21,10 @@ impl Percentual {
         self.0
     }
 
+    pub const fn absoluto(self) -> Self {
+        Self(self.0.saturating_abs())
+    }
+
     /// Quanto `parte` representa de `total`; `None` se o total não for positivo.
     pub fn razao(parte: Dinheiro, total: Dinheiro) -> Option<Self> {
         numero::multiplicar_dividir(parte.centavos(), 10_000, total.centavos()).map(Self)

@@ -178,3 +178,26 @@ fn exporta_planilhas_e_pdf() {
     let erro = a.app.relatorio_do_mes(hoje, &pasta.join("nao/existe.pdf")).unwrap_err();
     assert!(erro.to_string().contains("aberto em outro programa"));
 }
+
+#[test]
+fn painel_reune_os_numeros_do_mes() {
+    let mut a = loja_com_vendas();
+    pagar_despesa(&mut a.app, 3_000);
+    let p = a.app.painel(30).unwrap();
+    let hoje = a.app.hoje();
+    assert!(!p.vazio);
+    // O fiado conta como venda, mas não como dinheiro recebido.
+    assert_eq!(
+        (p.desempenho.vendas, p.mes.receitas, p.mes.resultado()),
+        (reais(10_000), reais(5_000), reais(2_000))
+    );
+    assert_eq!((p.pedidos, p.ticket_medio, p.impostos), (2, reais(5_000), reais(400)));
+    assert_eq!((p.dias.len(), p.meses.len()), (30, 12));
+    assert_eq!(p.dias.last().unwrap().inicio, hoje);
+    assert_eq!(p.vendas_por_categoria, [("Pizzas".to_owned(), reais(10_000))]);
+    assert_eq!(p.despesas_por_categoria, [("Aluguel".to_owned(), reais(3_000))]);
+    assert_eq!((p.melhores_dias.len(), p.melhores_dias[0].lucro), (1, reais(6_000)));
+    assert_eq!(p.mapa.maximo(), 2);
+    assert!(p.observacoes.iter().any(|o| o.texto.contains("R$ 50,00 a receber no fiado")));
+    assert!(ambiente().app.painel(90).unwrap().vazio);
+}

@@ -9,6 +9,7 @@ mod financas;
 mod funcionarios;
 mod impostos;
 mod insumos;
+pub mod painel;
 pub mod produtos;
 pub mod relatorios;
 pub mod vendas;

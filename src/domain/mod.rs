@@ -40,6 +40,7 @@ pub type Id = i64;
 /// Id de um registro que ainda não foi salvo.
 pub const NOVO: Id = 0;
 
+pub mod analise;
 pub mod cliente;
 pub mod cnpj;
 pub mod configuracao;

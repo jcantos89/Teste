@@ -3,9 +3,9 @@
 CRM e gestão financeira para pizzaria e esfiharia. Roda inteiramente no seu
 computador, sem internet, e guarda tudo em um único arquivo.
 
-**Situação:** Etapa 4 de 6. Prontos: vendas, estoque, insumos, produtos com ficha técnica,
-clientes, funcionários, despesas, receitas, finanças, impostos e relatórios. Faltam o dashboard
-com gráficos (Etapa 5), o backup e os dados de demonstração (Etapa 6).
+**Situação:** Etapa 5 de 6. Prontos: vendas, estoque, insumos, produtos com ficha técnica,
+clientes, funcionários, despesas, receitas, finanças, impostos, relatórios e o
+dashboard com gráficos. Faltam o backup e os dados de demonstração (Etapa 6).
 
 ## Compilar e executar
 
@@ -90,6 +90,18 @@ A margem é calculada **sobre o preço de venda**: custo de R$ 20 com margem de 
 | Esc | Fechar o formulário |
 
 Cadastros com histórico não são apagados, apenas desativados. Marque "Mostrar inativos" para reativá-los.
+
+### Como o dashboard calcula
+
+- **Faturamento** é o que foi vendido no mês, pago ou não. **Lucro líquido** é o dinheiro que
+  entrou menos o que saiu, e a **margem** é esse lucro dividido pelo que entrou.
+- **Impostos estimados** ficam à parte: só reduzem o lucro quando você paga a guia.
+- **Venda média por dia da semana** não inclui o dia de hoje, que ainda não acabou. Dias sem
+  venda, desde a primeira venda registrada, entram na conta.
+- **Dias mais lucrativos** considera vendas menos ingredientes, nos últimos 12 meses.
+- **Vendas por categoria** soma os itens antes de desconto e taxa de entrega.
+- As frases automáticas olham os últimos 90 dias. As que falam do dia mais forte e do horário de
+  pico só aparecem depois de duas semanas de vendas.
 
 ## Onde ficam os dados
 
