@@ -3,3 +3,5 @@
 *.sql text eol=lf
 *.toml text eol=lf
 Cargo.lock text eol=lf
+*.sh text eol=lf
+*.desktop text eol=lf

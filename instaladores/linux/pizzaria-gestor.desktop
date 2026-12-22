@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Pizzaria Gestor
+Comment=Vendas, estoque e finanças da pizzaria
+Exec=pizzaria-gestor
+Icon=pizzaria-gestor
+Terminal=false
+Categories=Office;Finance;
+StartupWMClass=pizzaria-gestor
+X-AppImage-Name=Pizzaria Gestor

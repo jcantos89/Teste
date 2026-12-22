@@ -6,6 +6,28 @@ computador, sem internet, e guarda tudo em um único arquivo.
 Tem vendas, estoque, insumos, produtos com ficha técnica, clientes, funcionários, despesas,
 receitas, finanças, impostos, relatórios, backup e um dashboard com gráficos.
 
+## Instalar
+
+Baixe o arquivo do seu sistema na página de [releases](https://github.com/jcantos89/Teste/releases).
+
+**Windows 10 ou 11:** abra o arquivo `.msi` e siga as telas. Não pede senha de administrador e
+cria atalhos no menu Iniciar e na área de trabalho. O instalador não é assinado digitalmente: se
+o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações** e em
+**Executar assim mesmo**.
+
+**Linux (64 bits, Ubuntu 22.04, Debian 12 ou mais novo):** permita a execução do `.AppImage` e abra-o:
+
+```bash
+chmod +x PizzariaGestor-*.AppImage
+```
+
+```bash
+./PizzariaGestor-*.AppImage
+```
+
+**Atualizar:** instale a versão nova por cima, ou troque o arquivo `.AppImage`. Faça um backup
+antes. **Desinstalar** não apaga seus dados.
+
 ## Compilar e executar
 
 É preciso ter o [Rust](https://rustup.rs). A versão correta (1.100.1) é baixada
@@ -52,6 +74,12 @@ xcode-select --install
 ```bash
 cargo run --release
 ```
+
+### Instaladores
+
+O GitHub Actions monta e testa o `.msi` e o `.AppImage` (pasta `instaladores`). Para lançar uma
+versão, mude `version` no `Cargo.toml`, atualize `instaladores/notas.md` e envie um tag como
+`v0.2.0`. O release é criado como rascunho, para ser conferido e publicado na página do GitHub.
 
 ### Testes
 
