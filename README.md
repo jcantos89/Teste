@@ -3,8 +3,8 @@
 CRM e gestão financeira para pizzaria e esfiharia. Roda inteiramente no seu
 computador, sem internet, e guarda tudo em um único arquivo.
 
-**Situação:** Etapa 1 de 6 (estrutura, banco de dados e modelos). O menu já
-navega e o tema pode ser trocado; as telas dos módulos chegam nas próximas etapas.
+**Situação:** Etapa 2 de 6. Prontos: insumos, compras, fornecedores, produtos com ficha
+técnica, clientes, funcionários e despesas. As demais telas chegam nas próximas etapas.
 
 ## Compilar e executar
 
@@ -58,6 +58,27 @@ cargo run --release
 ```bash
 cargo test
 ```
+
+## Como usar
+
+1. **Insumos**: cadastre cada matéria-prima com o custo e o estoque de hoje. Depois, registre
+   as compras: elas aumentam o estoque e recalculam o custo médio.
+2. **Produtos**: monte a ficha técnica (quantidades em g, mL ou unidades). Um combo é um
+   produto cuja ficha contém outros produtos.
+3. Quando o custo de um produto varia 1% ou mais, ele aparece para revisão. O preço de venda
+   **nunca muda sozinho**: você escolhe entre o sugerido e o atual.
+4. **Despesas**: escolha "Mensal" ou "Semanal" para que ela seja lançada sozinha a cada vencimento.
+
+A margem é calculada **sobre o preço de venda**: custo de R$ 20 com margem de 60% sugere R$ 50.
+
+| Atalho | Ação |
+|---|---|
+| Ctrl+N | Novo cadastro na tela atual |
+| Ctrl+F | Ir para a busca |
+| Ctrl+S | Salvar o formulário |
+| Esc | Fechar o formulário |
+
+Cadastros com histórico não são apagados, apenas desativados. Marque "Mostrar inativos" para reativá-los.
 
 ## Onde ficam os dados
 

@@ -16,8 +16,40 @@ pub enum ErroNumero {
     GrandeDemais,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum ErroData {
+    #[error("Informe a data.")]
+    Vazia,
+    #[error("Use o formato dd/mm/aaaa.")]
+    Invalida,
+    #[error("Esta data não existe no calendário.")]
+    Inexistente,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum ErroPreco {
+    #[error("A margem deve ficar entre 0% e 99,99%.")]
+    MargemInvalida,
+    #[error("Um produto não pode conter a si mesmo, nem por meio de outro produto.")]
+    Ciclo,
+    #[error("A ficha técnica usa um item que não existe mais.")]
+    ItemInexistente,
+    #[error("O custo calculado é grande demais. Confira as quantidades da ficha.")]
+    CustoAltoDemais,
+}
+
 #[derive(Debug, Error)]
 pub enum ErroApp {
+    /// Algo que o próprio usuário pode corrigir.
+    #[error("{0}")]
+    Validacao(String),
+
+    #[error(transparent)]
+    Numero(#[from] ErroNumero),
+
+    #[error(transparent)]
+    Preco(#[from] ErroPreco),
+
     #[error("Não foi possível localizar a pasta de dados do seu usuário neste computador.")]
     PastaDoUsuarioNaoEncontrada,
 
@@ -46,6 +78,10 @@ pub enum ErroApp {
 }
 
 pub type Resultado<T> = Result<T, ErroApp>;
+
+pub(crate) fn invalido<T>(mensagem: impl Into<String>) -> Resultado<T> {
+    Err(ErroApp::Validacao(mensagem.into()))
+}
 
 impl From<rusqlite::Error> for ErroApp {
     fn from(erro: rusqlite::Error) -> Self {

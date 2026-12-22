@@ -1,7 +1,7 @@
 use eframe::egui::{self, Color32, RichText, ScrollArea};
 
 use super::componentes::avisos::Avisos;
-use super::telas::{self, Secao};
+use super::telas::{Contexto, Secao, Telas};
 use super::tema;
 use crate::application::Aplicacao;
 use crate::domain::configuracao::Tema;
@@ -9,22 +9,24 @@ use crate::erro::Resultado;
 
 pub struct App {
     pub(super) aplicacao: Aplicacao,
-    pub(super) avisos: Avisos,
-    pub(super) tema: Tema,
+    avisos: Avisos,
+    tema: Tema,
+    telas: Telas,
     nome_estabelecimento: String,
     secao: Secao,
 }
 
 impl App {
-    pub fn novo(cc: &eframe::CreationContext<'_>, aplicacao: Aplicacao) -> Resultado<Self> {
+    pub fn novo(ctx: &egui::Context, aplicacao: Aplicacao) -> Resultado<Self> {
         let tema = aplicacao.tema()?;
-        tema::instalar(&cc.egui_ctx);
-        tema::aplicar(&cc.egui_ctx, tema);
+        tema::instalar(ctx);
+        tema::aplicar(ctx, tema);
         Ok(Self {
             nome_estabelecimento: aplicacao.nome_estabelecimento()?,
             aplicacao,
             avisos: Avisos::default(),
             tema,
+            telas: Telas::default(),
             secao: Secao::Dashboard,
         })
     }
@@ -49,14 +51,16 @@ impl App {
                 .min_size(egui::vec2(ui.available_width(), 34.0));
                 if ui.add(botao).clicked() {
                     self.secao = secao;
+                    // Outra tela pode ter mudado os dados que esta mostra.
+                    self.telas.recarregar();
                 }
             }
         });
     }
 }
 
-impl eframe::App for App {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+impl App {
+    pub(super) fn desenhar(&mut self, ui: &mut egui::Ui) {
         egui::Panel::left("menu")
             .exact_size(210.0)
             .resizable(false)
@@ -66,13 +70,19 @@ impl eframe::App for App {
 
         let fundo = ui.visuals().panel_fill;
         egui::CentralPanel::default().frame(egui::Frame::new().fill(fundo).inner_margin(24)).show(ui, |ui| {
-            ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                ui.heading(self.secao.titulo());
-                ui.add_space(14.0);
-                telas::mostrar(self.secao, self, ui);
-            });
+            ui.heading(self.secao.titulo());
+            ui.add_space(10.0);
+            let mut contexto =
+                Contexto { app: &mut self.aplicacao, avisos: &mut self.avisos, tema: &mut self.tema };
+            self.telas.mostrar(self.secao, ui, &mut contexto);
         });
 
         self.avisos.mostrar(ui.ctx());
+    }
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.desenhar(ui);
     }
 }

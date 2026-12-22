@@ -4,6 +4,8 @@ mod app;
 mod componentes;
 mod telas;
 mod tema;
+#[cfg(test)]
+mod testes;
 
 use anyhow::anyhow;
 use eframe::egui;
@@ -19,6 +21,10 @@ pub fn executar(aplicacao: Aplicacao) -> anyhow::Result<()> {
         centered: true,
         ..Default::default()
     };
-    eframe::run_native("Pizzaria Gestor", opcoes, Box::new(|cc| Ok(Box::new(app::App::novo(cc, aplicacao)?))))
-        .map_err(|erro| anyhow!("{erro}"))
+    eframe::run_native(
+        "Pizzaria Gestor",
+        opcoes,
+        Box::new(|cc| Ok(Box::new(app::App::novo(&cc.egui_ctx, aplicacao)?))),
+    )
+    .map_err(|erro| anyhow!("{erro}"))
 }

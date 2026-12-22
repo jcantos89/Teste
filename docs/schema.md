@@ -2,6 +2,8 @@
 
 A definição completa está em [`migrations/001_inicial.sql`](../migrations/001_inicial.sql)
 e os dados iniciais em [`migrations/002_dados_iniciais.sql`](../migrations/002_dados_iniciais.sql).
+A [`003_cadastros.sql`](../migrations/003_cadastros.sql) acrescenta o dia das despesas mensais e os encargos CLT.
+
 Uma migração já distribuída nunca é editada: mudanças entram em um arquivo novo,
 registrado em `src/infrastructure/migracoes.rs`.
 
@@ -59,8 +61,8 @@ erDiagram
 - Venda fiada exige cliente.
 - Datas inexistentes, como 30/02, são recusadas.
 
-Ciclos entre combos (A contém B, que contém A) serão bloqueados pela aplicação na
-Etapa 2, pois o SQLite não permite essa consulta em gatilhos.
+Ciclos entre combos (A contém B, que contém A) são recusados pela aplicação ao salvar o
+produto, pois o SQLite não permite essa consulta em gatilhos.
 
 ## Fluxo de caixa
 

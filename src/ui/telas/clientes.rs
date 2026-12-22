@@ -1,0 +1,214 @@
+use eframe::egui::Ui;
+use egui_extras::Column;
+use egui_phosphor::regular as icones;
+
+use super::{Contexto, excluir_cadastro};
+use crate::application::cadastros::{Cadastro, Lista};
+use crate::domain::cliente::{Cliente, Tag};
+use crate::domain::data;
+use crate::domain::texto::combina;
+use crate::domain::{Id, NOVO};
+use crate::ui::componentes::campo::Campo;
+use crate::ui::componentes::janela::{Acao, confirmar, formulario};
+use crate::ui::componentes::{botao, lista};
+
+#[derive(Default)]
+pub struct Tela {
+    dados: Option<Dados>,
+    busca: String,
+    inativos: bool,
+    formulario: Option<Formulario>,
+    excluir: Option<(Id, String)>,
+}
+
+struct Dados {
+    clientes: Vec<Cliente>,
+    tags: Vec<Tag>,
+}
+
+#[derive(Default)]
+struct Formulario {
+    id: Id,
+    nome: Campo,
+    telefone: Campo,
+    endereco: Campo,
+    bairro: Campo,
+    aniversario: Campo,
+    observacoes: Campo,
+    tags: Vec<Tag>,
+}
+
+impl Formulario {
+    fn de(c: &Cliente) -> Self {
+        Self {
+            id: c.id,
+            nome: Campo::novo(&c.nome),
+            telefone: Campo::novo(&c.telefone),
+            endereco: Campo::novo(&c.endereco),
+            bairro: Campo::novo(&c.bairro),
+            aniversario: Campo::novo(c.aniversario.map(data::escrever_aniversario).unwrap_or_default()),
+            observacoes: Campo::novo(&c.observacoes),
+            tags: c.tags.clone(),
+        }
+    }
+
+    fn ler(&mut self) -> Option<Cliente> {
+        let nome = self.nome.ler_obrigatorio();
+        let aniversario = self.aniversario.ler_opcional(data::ler_aniversario);
+        Some(Cliente {
+            id: self.id,
+            nome: nome?,
+            aniversario: aniversario?,
+            telefone: self.telefone.texto.clone(),
+            endereco: self.endereco.texto.trim().to_owned(),
+            bairro: self.bairro.texto.trim().to_owned(),
+            observacoes: self.observacoes.texto.trim().to_owned(),
+            ativo: true,
+            tags: self.tags.clone(),
+        })
+    }
+}
+
+impl Tela {
+    pub fn recarregar(&mut self) {
+        self.dados = None;
+    }
+
+    pub fn mostrar(&mut self, ui: &mut Ui, c: &mut Contexto<'_>) {
+        if self.dados.is_none() {
+            let carregados = c.app.clientes().and_then(|clientes| {
+                let tags = c.app.itens_da_lista(Lista::Tag)?;
+                Ok(Dados { clientes, tags: tags.into_iter().map(|(id, nome)| Tag { id, nome }).collect() })
+            });
+            self.dados = Some(
+                c.avisos.conferir(carregados).unwrap_or(Dados { clientes: Vec::new(), tags: Vec::new() }),
+            );
+        }
+        let Some(dados) = &self.dados else { return };
+
+        ui.horizontal(|ui| {
+            if lista::botao_novo(ui, "Novo cliente") {
+                self.formulario = Some(Formulario::default());
+            }
+            lista::busca(ui, &mut self.busca, "Buscar por nome ou telefone");
+            ui.checkbox(&mut self.inativos, "Mostrar inativos");
+        });
+        ui.add_space(6.0);
+
+        let visiveis: Vec<&Cliente> = dados
+            .clientes
+            .iter()
+            .filter(|x| (x.ativo || self.inativos) && combina(&self.busca, &x.nome, &x.telefone))
+            .collect();
+        let vazio = if dados.clientes.is_empty() {
+            "Nenhum cliente ainda. Clique em \"Novo cliente\" para começar."
+        } else {
+            "Nenhum cliente encontrado."
+        };
+        let mut reativar = None;
+        lista::tabela(
+            ui,
+            "clientes",
+            &[
+                ("Nome", Column::remainder().at_least(140.0).clip(true)),
+                ("Telefone", Column::exact(130.0)),
+                ("Bairro", Column::initial(130.0).clip(true)),
+                ("Aniversário", Column::exact(95.0)),
+                ("Tags", Column::initial(140.0).clip(true)),
+                ("", Column::exact(90.0)),
+            ],
+            visiveis.len(),
+            vazio,
+            |linha, i| {
+                let x = visiveis[i];
+                lista::texto(linha, &x.nome);
+                lista::texto(linha, &x.telefone);
+                lista::texto(linha, &x.bairro);
+                lista::texto(linha, x.aniversario.map(data::escrever_aniversario).unwrap_or_default());
+                let tags: Vec<&str> = x.tags.iter().map(|t| t.nome.as_str()).collect();
+                lista::texto(linha, tags.join(", "));
+                linha.col(|ui| {
+                    if !x.ativo {
+                        if ui.button("Reativar").clicked() {
+                            reativar = Some(x.id);
+                        }
+                        return;
+                    }
+                    if botao::icone(ui, icones::PENCIL_SIMPLE, "Editar") {
+                        self.formulario = Some(Formulario::de(x));
+                    }
+                    if botao::icone(ui, icones::TRASH, "Excluir") {
+                        self.excluir = Some((x.id, x.nome.clone()));
+                    }
+                });
+            },
+        );
+        let tags = dados.tags.clone();
+        if let Some(id) = reativar {
+            let resultado = c.app.reativar(Cadastro::Cliente, id);
+            c.avisos.conferir(resultado);
+            self.recarregar();
+        }
+        self.mostrar_formulario(ui, c, &tags);
+        self.confirmar_exclusao(ui, c);
+    }
+
+    fn mostrar_formulario(&mut self, ui: &mut Ui, c: &mut Contexto<'_>, tags: &[Tag]) {
+        let Some(f) = &mut self.formulario else { return };
+        let titulo = if f.id == NOVO { "Novo cliente" } else { "Editar cliente" };
+        let acao = formulario(ui.ctx(), titulo, 520.0, "Salvar", |ui| {
+            f.nome.mostrar(ui, "Nome *");
+            ui.columns(2, |col| {
+                f.telefone.mostrar(&mut col[0], "Telefone");
+                f.aniversario.mostrar_data(&mut col[1], "Aniversário (o ano é opcional)");
+            });
+            ui.columns(2, |col| {
+                f.endereco.mostrar(&mut col[0], "Endereço");
+                f.bairro.mostrar(&mut col[1], "Bairro");
+            });
+            ui.horizontal_wrapped(|ui| {
+                for tag in tags {
+                    let mut marcada = f.tags.iter().any(|t| t.id == tag.id);
+                    if ui.checkbox(&mut marcada, &tag.nome).changed() {
+                        if marcada {
+                            f.tags.push(tag.clone());
+                        } else {
+                            f.tags.retain(|t| t.id != tag.id);
+                        }
+                    }
+                }
+            });
+            f.observacoes.mostrar_multilinha(ui, "Observações");
+        });
+        match acao {
+            Acao::Nada => {}
+            Acao::Fechar => self.formulario = None,
+            Acao::Salvar => {
+                let Some(cliente) = f.ler() else { return };
+                let resultado = c.app.salvar_cliente(&cliente);
+                if c.avisos.conferir(resultado).is_some() {
+                    c.avisos.sucesso("Cliente salvo.");
+                    self.formulario = None;
+                    self.recarregar();
+                }
+            }
+        }
+    }
+
+    fn confirmar_exclusao(&mut self, ui: &mut Ui, c: &mut Contexto<'_>) {
+        let Some((id, nome)) = &self.excluir else { return };
+        let Some(sim) = confirmar(
+            ui.ctx(),
+            "Excluir cliente?",
+            &format!("\"{nome}\" sairá da lista de clientes."),
+            "Excluir",
+        ) else {
+            return;
+        };
+        if sim {
+            excluir_cadastro(c, Cadastro::Cliente, *id);
+            self.recarregar();
+        }
+        self.excluir = None;
+    }
+}

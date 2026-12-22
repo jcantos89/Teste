@@ -31,5 +31,7 @@ pub struct DespesaRecorrente {
     pub valor: Dinheiro,
     pub frequencia: Frequencia,
     pub proximo_vencimento: NaiveDate,
+    /// Dia desejado do mês; em meses curtos, vale o último dia.
+    pub dia_mes: u32,
     pub ativo: bool,
 }

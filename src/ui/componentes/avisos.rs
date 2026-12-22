@@ -1,8 +1,8 @@
 use std::time::{Duration, Instant};
 
-use eframe::egui::{self, Align2, Area, Color32, Frame, Id, RichText};
+use eframe::egui::{self, Align2, Area, Color32, Frame, Id, Order, RichText};
 
-use crate::erro::ErroApp;
+use crate::erro::{ErroApp, Resultado};
 use crate::ui::tema;
 
 struct Aviso {
@@ -24,6 +24,21 @@ impl Avisos {
         self.adicionar(erro.to_string(), tema::ERRO, 8);
     }
 
+    pub fn alerta(&mut self, texto: impl Into<String>) {
+        self.adicionar(texto.into(), tema::ERRO, 5);
+    }
+
+    /// Mostra o erro, se houver, e devolve o valor em caso de sucesso.
+    pub fn conferir<T>(&mut self, resultado: Resultado<T>) -> Option<T> {
+        match resultado {
+            Ok(valor) => Some(valor),
+            Err(erro) => {
+                self.erro(&erro);
+                None
+            }
+        }
+    }
+
     fn adicionar(&mut self, texto: String, cor: Color32, segundos: u64) {
         self.0.push(Aviso { texto, cor, expira: Instant::now() + Duration::from_secs(segundos) });
     }
@@ -38,13 +53,16 @@ impl Avisos {
         if self.0.is_empty() {
             return;
         }
-        Area::new(Id::unique("avisos")).anchor(Align2::RIGHT_BOTTOM, [-20.0, -20.0]).show(ctx, |ui| {
-            for aviso in &self.0 {
-                Frame::new().fill(aviso.cor).corner_radius(8).inner_margin(14).show(ui, |ui| {
-                    ui.set_max_width(360.0);
-                    ui.label(RichText::new(&aviso.texto).color(Color32::WHITE));
-                });
-            }
-        });
+        Area::new(Id::unique("avisos"))
+            .order(Order::Tooltip)
+            .anchor(Align2::RIGHT_BOTTOM, [-20.0, -20.0])
+            .show(ctx, |ui| {
+                for aviso in &self.0 {
+                    Frame::new().fill(aviso.cor).corner_radius(8).inner_margin(14).show(ui, |ui| {
+                        ui.set_max_width(360.0);
+                        ui.label(RichText::new(&aviso.texto).color(Color32::WHITE));
+                    });
+                }
+            });
     }
 }

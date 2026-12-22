@@ -1,9 +1,16 @@
 //! Casos de uso. É a única camada que a interface chama.
 
+pub mod cadastros;
+mod clientes;
 mod configuracoes;
+mod despesas;
+mod funcionarios;
+mod insumos;
+pub mod produtos;
 
 use std::path::{Path, PathBuf};
 
+use chrono::{Local, NaiveDate, NaiveDateTime, Timelike};
 use rusqlite::Connection;
 
 use crate::config::{Config, Pastas};
@@ -20,7 +27,19 @@ impl Aplicacao {
         let config = Config::carregar(&pastas.arquivo_config())?;
         let caminho_banco = pastas.arquivo_banco(&config);
         let conexao = conexao::abrir(&caminho_banco)?;
-        Ok(Self { conexao, caminho_banco })
+        let mut aplicacao = Self { conexao, caminho_banco };
+        aplicacao.lancar_recorrentes(aplicacao.hoje())?;
+        Ok(aplicacao)
+    }
+
+    pub fn hoje(&self) -> NaiveDate {
+        Local::now().date_naive()
+    }
+
+    /// Hora local em segundos inteiros, como as colunas de data e hora exigem.
+    fn agora(&self) -> NaiveDateTime {
+        let agora = Local::now().naive_local();
+        agora.with_nanosecond(0).unwrap_or(agora)
     }
 
     pub fn caminho_banco(&self) -> &Path {

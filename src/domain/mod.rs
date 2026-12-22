@@ -36,8 +36,12 @@ pub trait EnumCodigo: Sized {
 /// Identificador de um registro no banco.
 pub type Id = i64;
 
+/// Id de um registro que ainda não foi salvo.
+pub const NOVO: Id = 0;
+
 pub mod cliente;
 pub mod configuracao;
+pub mod data;
 pub mod despesa;
 pub mod dinheiro;
 pub mod estoque;
@@ -46,7 +50,9 @@ pub mod imposto;
 pub mod insumo;
 mod numero;
 pub mod percentual;
+pub mod precificacao;
 pub mod produto;
 pub mod quantidade;
 pub mod receita;
+pub mod texto;
 pub mod venda;

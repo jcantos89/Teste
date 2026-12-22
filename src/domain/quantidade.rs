@@ -98,6 +98,16 @@ impl CustoUnitario {
         numero::multiplicar_dividir(total.centavos(), ESCALA_CUSTO, quantidade.milesimos()).map(Self)
     }
 
+    /// Converte o preço da unidade de exibição (R$ por kg) para a unidade base.
+    pub fn de_preco(preco: Dinheiro, fator: i64) -> Option<Self> {
+        numero::multiplicar_dividir(preco.centavos(), 10_000, fator).map(Self)
+    }
+
+    /// Preço da unidade de exibição, arredondado para centavos.
+    pub fn preco_por(self, fator: i64) -> Result<Dinheiro, ErroNumero> {
+        self.total(Quantidade::de_milesimos(fator.saturating_mul(1000)))
+    }
+
     /// Custo da quantidade informada, arredondado para centavos.
     pub fn total(self, quantidade: Quantidade) -> Result<Dinheiro, ErroNumero> {
         numero::multiplicar_dividir(self.0, quantidade.milesimos(), ESCALA_CUSTO)

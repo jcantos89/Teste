@@ -8,6 +8,15 @@ pub const MENU_TEXTO: Color32 = Color32::from_rgb(0xDC, 0xD0, 0xC8);
 pub const SUCESSO: Color32 = Color32::from_rgb(0x15, 0x80, 0x3D);
 pub const ERRO: Color32 = Color32::from_rgb(0xB9, 0x1C, 0x1C);
 
+/// Vermelho legível sobre o fundo do tema em uso.
+pub fn texto_erro(ui: &egui::Ui) -> Color32 {
+    if ui.visuals().dark_mode { Color32::from_rgb(0xFC, 0xA5, 0xA5) } else { ERRO }
+}
+
+pub fn texto_sucesso(ui: &egui::Ui) -> Color32 {
+    if ui.visuals().dark_mode { Color32::from_rgb(0x86, 0xEF, 0xAC) } else { SUCESSO }
+}
+
 /// Define fontes, espaços e cores dos dois temas; basta chamar uma vez.
 pub fn instalar(ctx: &egui::Context) {
     // Ícones embutidos: a aparência não depende das fontes de cada Windows.
@@ -48,6 +57,10 @@ fn completar(mut visual: Visuals) -> Visuals {
     visual.selection.bg_fill = DESTAQUE;
     visual.selection.stroke = Stroke::new(1.0, Color32::WHITE);
     let cantos = CornerRadius::same(8);
+    // Sem contorno, campos e caixas de seleção quase somem no fundo claro.
+    let contorno =
+        if visual.dark_mode { Color32::from_gray(0x5C) } else { Color32::from_rgb(0xB8, 0xAE, 0xA6) };
+    visual.widgets.inactive.bg_stroke = Stroke::new(1.0, contorno);
     let estados = &mut visual.widgets;
     for estado in [
         &mut estados.noninteractive,

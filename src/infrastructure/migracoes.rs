@@ -7,6 +7,7 @@ use crate::erro::{ErroApp, Resultado, banco_ocupado};
 const PASSOS: &[M<'static>] = &[
     M::up(include_str!("../../migrations/001_inicial.sql")),
     M::up(include_str!("../../migrations/002_dados_iniciais.sql")),
+    M::up(include_str!("../../migrations/003_cadastros.sql")),
 ];
 
 pub const VERSAO_ATUAL: usize = PASSOS.len();
