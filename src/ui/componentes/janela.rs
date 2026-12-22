@@ -12,11 +12,12 @@ pub enum Acao {
 
 const SALVAR: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::S);
 
-fn janela(ctx: &egui::Context, id: &str) -> Modal {
+fn janela(ctx: &egui::Context, id: impl std::hash::Hash + std::fmt::Debug) -> Modal {
     Modal::new(Id::unique(id)).frame(egui::Frame::popup(&ctx.global_style()).inner_margin(20))
 }
 
 /// Formulário sobre a tela. Clicar fora não fecha, para não perder o que foi digitado.
+/// Mostrado depois de outro com título diferente, fica por cima dele, que continua como estava.
 pub fn formulario(
     ctx: &egui::Context,
     titulo: &str,
@@ -25,7 +26,7 @@ pub fn formulario(
     conteudo: impl FnOnce(&mut Ui),
 ) -> Acao {
     let altura = ctx.content_rect().height();
-    let resposta = janela(ctx, "formulario").show(ctx, |ui| {
+    let resposta = janela(ctx, ("formulario", titulo)).show(ctx, |ui| {
         ui.set_width(largura);
         ui.label(RichText::new(titulo).size(20.0).strong());
         ui.add_space(6.0);

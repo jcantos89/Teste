@@ -92,11 +92,14 @@ cargo test
 1. **Insumos**: cadastre cada matéria-prima com o custo e o estoque de hoje. Depois, registre
    as compras: elas aumentam o estoque e recalculam o custo médio.
 2. **Produtos**: monte a ficha técnica (quantidades em g, mL ou unidades). Um combo é um
-   produto cuja ficha contém outros produtos.
+   produto cuja ficha contém outros produtos. Falta um ingrediente? "Cadastrar ingrediente" abre
+   por cima, e o novo insumo já entra na ficha. Quantidade em branco fica "A completar": sem ela
+   não há custo, preço sugerido nem baixa no estoque.
 3. Quando o custo de um produto varia 1% ou mais, ele aparece para revisão. O preço de venda
    **nunca muda sozinho**: você escolhe entre o sugerido e o atual.
 4. **Despesas**: escolha "Mensal" ou "Semanal" para que ela seja lançada sozinha a cada vencimento.
-5. **Vendas**: clique nos produtos, escolha canal e pagamento e finalize. Para meio a meio,
+5. **Vendas**: clique nos produtos, escolha canal e pagamento e finalize. A quantidade pode ser
+   digitada: clique no número e escreva, por exemplo, 100. Para meio a meio,
    use "Dividir com outro sabor" no item (até 4 sabores do mesmo tamanho). Em Configurações você
    define se cobra o sabor mais caro ou a média.
 6. **Estoque**: cada venda baixa os ingredientes pela ficha técnica. Lance perdas e, de tempos
@@ -107,6 +110,32 @@ Cancelar uma venda devolve ao estoque exatamente o que ela tirou. Vendas no fiad
 caixa quando o cliente paga, na aba "Fiado".
 
 A margem é calculada **sobre o preço de venda**: custo de R$ 20 com margem de 60% sugere R$ 50.
+
+O mesmo botão de cadastrar sem sair da janela existe para categorias, fornecedores, insumos (na
+compra e no estoque), clientes (na venda) e tags.
+
+### Clientes fiéis e brindes
+
+Quem faz 5 pedidos em 90 dias ganha um selo, visível em **Clientes** e na hora da venda. Mude a
+regra e o brinde sugerido em **Configurações**. Para dar o selo antes disso, marque "Marcar como
+cliente fiel" no cadastro.
+
+Quando está na hora de um presente, o selo vira "Brinde". Na venda, escolha o produto em "Dar um
+brinde neste pedido": ele entra por R$ 0,00 e baixa o estoque. O próximo brinde é lembrado depois
+de mais 5 pedidos.
+
+### Cardápio dos panfletos
+
+Em **Configurações**, "Carregar cardápio" cadastra as pizzas, esfihas e bebidas dos panfletos, com
+os ingredientes de cada uma e sem preço, estoque ou quantidades. O que já existe não muda, e
+repetir não duplica. Massa, molho e embalagem não estão nos panfletos: acrescente-os às fichas
+para o custo ficar certo. Para vender já, defina só o preço ("Definir outro").
+
+Para gerar um banco pronto, só com o cardápio:
+
+```bash
+cargo run --example cardapio -- pasta
+```
 
 | Atalho | Ação |
 |---|---|
@@ -207,7 +236,31 @@ com o antigo. Sem marcar, a correção vale para todo o período em que ele esta
 
 Quem prefere separar cada tributo pode trocar "Percentual único" por MEI, Simples Nacional ou
 Lucro Presumido e editar cada linha. No Simples, o programa calcula a alíquota efetiva do Anexo I
-a partir do faturamento dos últimos 12 meses. No MEI, informe o valor fixo da guia.
+a partir do faturamento dos últimos 12 meses.
+
+#### MEI
+
+O programa calcula a guia mensal (DAS-MEI) e acompanha o limite de faturamento do ano:
+
+| | 2026 | 2027 | 2028 |
+|---|---|---|---|
+| INSS | 5% do salário mínimo | 5% do salário mínimo | 5% do salário mínimo |
+| ICMS (comércio) / ISS (serviços) | R$ 1,00 / R$ 5,00 | R$ 1,00 / R$ 5,00 | R$ 1,00 / R$ 5,00 |
+| CBS e IBS | não há | R$ 1,00 | R$ 1,00 |
+| Limite no ano | R$ 81.000 | R$ 110.000 | R$ 140.000 |
+| Empregados | 1 | 2 | 2 |
+
+De 2029 a 2033 o ICMS e o ISS diminuem e o IBS aumenta; esses valores já estão no programa. As
+fontes são a Lei Complementar 214/2025 (CBS e IBS) e a 238/2026 (limite e empregados).
+
+- Escolha a atividade do CNPJ e confira o **salário mínimo** todo janeiro. O de 2027 (R$ 1.743)
+  é o valor anunciado; confirme quando o decreto sair.
+- No ano de abertura do CNPJ, o limite é proporcional aos meses. Informe a data de abertura.
+- Em "Vendido fora daqui", some o que foi faturado no ano sem passar pelo programa.
+- "Usar outro valor de guia" troca o cálculo pelo seu número.
+
+O programa não emite nota fiscal nem declara o DASN-SIMEI. Confirme com o contador se a atividade
+(CNAE) do seu CNPJ é permitida ao MEI.
 
 A **CBS** e o **IBS** têm alíquota, base de cálculo e redução próprias e, no Lucro Presumido,
 substituem PIS e COFINS a partir de 01/01/2027. A alíquota começa vazia, como "A informar", e

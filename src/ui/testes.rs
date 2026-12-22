@@ -51,6 +51,20 @@ impl Janela {
         self.tela.run();
     }
 
+    /// Como [`Self::digitar`], quando a janela de baixo tem um campo com o mesmo rótulo.
+    #[track_caller]
+    fn digitar_na_ultima(&mut self, rotulo: &str, texto: &str) {
+        let campos: Vec<_> = self
+            .tela
+            .root()
+            .query_all_by(|n| n.role() == Role::TextInput && n.label().is_some_and(|l| l.starts_with(rotulo)))
+            .collect();
+        campos.last().unwrap().click();
+        drop(campos);
+        self.tela.run();
+        self.escrever(texto);
+    }
+
     #[track_caller]
     fn digitar(&mut self, rotulo: &str, texto: &str) {
         let campo = self.tela.root().get_by(|n| {
@@ -65,6 +79,10 @@ impl Janela {
         });
         campo.click();
         self.tela.run();
+        self.escrever(texto);
+    }
+
+    fn escrever(&mut self, texto: &str) {
         self.tela.key_press_modifiers(Modifiers::COMMAND, Key::A);
         self.tela.run();
         // Um caractere por vez, como no teclado, para exercitar as máscaras.
@@ -485,4 +503,185 @@ fn percentual_de_imposto_digitado_vale_no_calculo() {
     j.clicar("Salvar percentual");
     assert_eq!(j.app().tributos().unwrap().len(), 2);
     assert_eq!(j.app().impostos_do_mes(hoje).unwrap().total, reais(600));
+}
+
+#[test]
+fn quantidade_digitada_vale_no_pedido() {
+    let mut j = com_pizzas();
+    j.clicar("Marguerita (Grande)");
+    j.digitar("Quantidade", "100");
+    assert!(j.mostra("R$ 5.000,00"));
+    j.clicar("Aumentar");
+    j.clicar("Diminuir");
+    // Letras e sinais não entram; apagar tudo não vira uma venda de zero.
+    j.digitar("Quantidade", "-1a2");
+    assert!(j.mostra("R$ 600,00"));
+    j.digitar("Quantidade", "0");
+    j.atalho(Key::S);
+    assert!(j.mostra("maior que zero"));
+    j.digitar("Quantidade", "120");
+    j.atalho(Key::S);
+    let hoje = j.app().hoje();
+    let venda = j.app().vendas(hoje, hoje).unwrap().remove(0);
+    assert_eq!((venda.itens[0].quantidade.milesimos(), venda.total), (120_000, reais(600_000)));
+}
+
+#[test]
+fn ingrediente_cadastrado_sem_sair_do_produto() {
+    let mut j = Janela::abrir();
+    j.clicar("Produtos");
+    j.clicar("Novo produto");
+    j.digitar("Nome", "Pizza de atum");
+    j.clicar("Cadastrar ingrediente");
+    // Com as duas janelas abertas, os campos repetidos são os da última.
+    j.digitar_na_ultima("Nome", "Atum");
+    j.digitar("Custo por kg", "50");
+    // Terceira janela: o fornecedor do ingrediente.
+    j.clicar("Cadastrar fornecedor");
+    j.digitar_na_ultima("Nome", "Peixaria");
+    j.atalho(Key::S);
+    j.atalho(Key::S);
+    assert!(j.mostra("Novo produto"));
+    let atum = j.app().insumos().unwrap().remove(0);
+    assert_eq!(atum.fornecedor_id, Some(j.app().fornecedores().unwrap()[0].id));
+    j.digitar("Quantidade (g)", "400");
+    assert!(j.mostra("Preço sugerido: R$ 50,00"));
+    // O segundo ingrediente entra em uma linha nova; Esc fecha só a janela de cima.
+    j.clicar("Cadastrar ingrediente");
+    j.digitar_na_ultima("Nome", "Cebola");
+    j.atalho(Key::S);
+    j.clicar("Cadastrar ingrediente");
+    j.tela.key_press(Key::Escape);
+    j.tela.run();
+    j.clicar("Cadastrar categoria");
+    j.digitar_na_ultima("Nome", "Pizzas do mar");
+    j.atalho(Key::S);
+    j.atalho(Key::S);
+    let p = j.app().produtos().unwrap().remove(0);
+    assert_eq!((p.produto.nome.as_str(), p.produto.ficha.len()), ("Pizza de atum", 2));
+    assert!(p.receita_incompleta && j.mostra("A completar") && j.mostra("Sem preço"));
+    let categorias = j.app().categorias_produto().unwrap();
+    assert!(categorias.iter().any(|x| x.id == p.produto.categoria_id && x.nome == "Pizzas do mar"));
+}
+
+#[test]
+fn cadastros_dentro_de_compra_estoque_e_cliente() {
+    let mut j = Janela::abrir();
+    j.clicar("Insumos");
+    j.clicar("Registrar compra");
+    j.clicar("Cadastrar insumo");
+    j.digitar("Nome", "Farinha");
+    j.atalho(Key::S);
+    j.clicar("Cadastrar fornecedor");
+    j.digitar("Nome", "Moinho");
+    j.atalho(Key::S);
+    j.digitar("Quantidade (kg)", "10");
+    j.digitar("Valor total", "45");
+    j.atalho(Key::S);
+    let compra = j.app().compras().unwrap().remove(0);
+    assert_eq!((compra.total, compra.fornecedor_id.is_some()), (reais(4500), true));
+
+    j.clicar("Estoque");
+    j.clicar("Novo lançamento");
+    j.clicar("Cadastrar insumo");
+    j.digitar("Nome", "farinha");
+    j.atalho(Key::S);
+    assert!(j.mostra("Já existe o insumo Farinha."));
+    j.digitar("Nome", "Fermento");
+    j.atalho(Key::S);
+    j.digitar("Quanto há de fato", "2");
+    j.atalho(Key::S);
+    assert!(
+        j.app()
+            .insumos()
+            .unwrap()
+            .iter()
+            .any(|i| i.nome == "Fermento" && i.estoque_atual == Quantidade::de_milesimos(2_000_000))
+    );
+
+    j.clicar("Clientes");
+    j.clicar("Novo cliente");
+    j.digitar("Nome", "Ana");
+    j.clicar("Criar tag");
+    j.digitar("Nome da tag", "Festa");
+    j.clicar("Criar");
+    j.atalho(Key::S);
+    assert_eq!(j.app().clientes().unwrap()[0].tags[0].nome, "Festa");
+}
+
+#[test]
+fn cliente_fiel_tem_selo_e_ganha_brinde_na_venda() {
+    let mut j = com_pizzas();
+    j.clicar("Clientes");
+    j.clicar("Novo cliente");
+    j.digitar("Nome", "Ana");
+    j.clicar("Marcar como cliente fiel");
+    j.atalho(Key::S);
+    j.clicar("Só fiéis");
+    assert!(j.mostra("Ana") && j.mostra("Brinde"));
+
+    j.clicar("Vendas");
+    j.clicar("Portuguesa (Grande)");
+    assert!(!j.mostra("Cliente fiel"));
+    j.escolher("Cliente", "Ana");
+    assert!(j.mostra("Cliente fiel: hora do brinde!"));
+    j.clicar("Dar um brinde neste pedido");
+    j.tela.get_by_role_and_label(Role::Button, "Marguerita (Grande)").click();
+    j.tela.run();
+    assert!(j.mostra("Marguerita (Grande) (brinde)"));
+    j.atalho(Key::S);
+    let hoje = j.app().hoje();
+    let venda = j.app().vendas(hoje, hoje).unwrap().remove(0);
+    assert_eq!((venda.total, venda.itens.len(), venda.itens[1].brinde), (reais(6000), 2, true));
+    j.escolher("Cliente", "Ana");
+    assert!(j.mostra("Cliente fiel") && !j.mostra("hora do brinde"));
+}
+
+#[test]
+fn cardapio_dos_panfletos_e_regra_de_fidelidade_nas_configuracoes() {
+    let mut j = Janela::abrir();
+    j.clicar("Configurações");
+    j.digitar("Pedidos para ser fiel", "3");
+    j.clicar("Salvar regra");
+    assert_eq!(j.app().regra_de_fidelidade().unwrap().pedidos, 3);
+    j.clicar("Carregar cardápio");
+    j.clicar("Voltar");
+    assert!(j.app().produtos().unwrap().is_empty());
+    j.clicar("Carregar cardápio");
+    j.clicar("Carregar");
+    assert!(j.mostra("Cardápio carregado"));
+    assert!(j.app().produtos().unwrap().len() > 130);
+    j.clicar("Dashboard");
+    assert!(!j.mostra("estoque baixo"));
+    j.clicar("Produtos");
+    assert!(j.mostra("Sem preço") && j.mostra("A completar"));
+}
+
+#[test]
+fn mei_calcula_a_guia_e_mostra_o_limite() {
+    use chrono::Datelike;
+    let mut j = Janela::abrir();
+    j.clicar("Impostos");
+    j.clicar("Alíquotas");
+    j.clicar("MEI");
+    let ano = j.app().hoje().year();
+    j.digitar(&format!("Salário mínimo de {ano}"), "2000");
+    j.clicar("Comércio e serviços");
+    j.digitar("Vendido fora daqui", "75000");
+    j.clicar("Salvar dados do MEI");
+    j.clicar("Estimativa do mês");
+    assert!(j.mostra("Limite do MEI") && !j.mostra("A informar"));
+    let hoje = j.app().hoje();
+    let calculada = j.app().impostos_do_mes(hoje).unwrap().total;
+    assert!(calculada > reais(10_000));
+    assert_eq!(j.app().limite_mei().unwrap().faturado, reais(7_500_000));
+
+    j.clicar("Alíquotas");
+    j.clicar("Usar outro valor de guia");
+    j.digitar("Valor fixo por mês", "90");
+    j.atalho(Key::S);
+    assert_eq!(j.app().impostos_do_mes(hoje).unwrap().total, reais(9000));
+    assert!(j.mostra("Vale o que você informou"));
+    j.clicar("Voltar ao valor calculado");
+    assert_eq!(j.app().impostos_do_mes(hoje).unwrap().total, calculada);
 }

@@ -35,8 +35,12 @@ impl Insumo {
     }
 
     /// Regra do alerta visual: estoque atual menor ou igual ao mínimo.
+    /// Quem ainda não tem custo, estoque nem mínimo só foi cadastrado, não está em falta.
     pub fn estoque_baixo(&self) -> bool {
-        self.estoque_atual <= self.estoque_minimo
+        let sem_dados = self.custo_medio == CustoUnitario::ZERO
+            && self.estoque_atual == Quantidade::ZERO
+            && self.estoque_minimo == Quantidade::ZERO;
+        !sem_dados && self.estoque_atual <= self.estoque_minimo
     }
 }
 

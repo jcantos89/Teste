@@ -272,6 +272,7 @@ impl Aplicacao {
                 aniversario: NaiveDate::from_ymd_opt(1980 + i32::try_from(i).unwrap_or(0) * 2, 1 + i, 5 + i),
                 observacoes: if i == 2 { "Sem cebola".into() } else { String::new() },
                 ativo: true,
+                fiel: false,
                 tags: tags.iter().take(1).filter(|_| i < 3).cloned().collect(),
             })?);
         }
@@ -537,6 +538,7 @@ impl Aplicacao {
                 .map(|(produtos, unidades)| ItemPedido {
                     sabores: produtos.into_iter().map(|i| loja.produtos[i]).collect(),
                     unidades,
+                    brinde: false,
                 })
                 .collect(),
         })?;

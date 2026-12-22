@@ -25,6 +25,7 @@ pub const MAXIMO_DE_SABORES: usize = 4;
 pub struct ItemPedido {
     pub sabores: Vec<Id>,
     pub unidades: i64,
+    pub brinde: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,7 +68,7 @@ impl Cardapio {
     /// Pizzas do mesmo tamanho que ainda podem entrar no item.
     pub fn sabores_possiveis(&self, item: &ItemPedido) -> Vec<&ProdutoCalculado> {
         let Some(primeiro) = item.sabores.first().and_then(|id| self.produto(*id)) else { return Vec::new() };
-        if !self.e_pizza(&primeiro.produto) || item.sabores.len() >= MAXIMO_DE_SABORES {
+        if item.brinde || !self.e_pizza(&primeiro.produto) || item.sabores.len() >= MAXIMO_DE_SABORES {
             return Vec::new();
         }
         self.produtos
@@ -92,10 +93,21 @@ impl Cardapio {
         if item.unidades <= 0 {
             return invalido("A quantidade deve ser maior que zero.");
         }
+        let quantidade = Quantidade::unidades(item.unidades);
+        if item.brinde {
+            return Ok(VendaItem {
+                produto_id: primeiro.produto.id,
+                descricao: format!("{} (brinde)", primeiro.produto.nome_completo()),
+                quantidade,
+                preco_unitario: Dinheiro::ZERO,
+                custo_unitario: primeiro.custo,
+                sabores: Vec::new(),
+                brinde: true,
+            });
+        }
         if let Some(sem_preco) = produtos.iter().find(|p| p.produto.preco_venda <= Dinheiro::ZERO) {
             return invalido(format!("{} está sem preço de venda.", sem_preco.produto.nome_completo()));
         }
-        let quantidade = Quantidade::unidades(item.unidades);
         if produtos.len() == 1 {
             return Ok(VendaItem {
                 produto_id: primeiro.produto.id,
@@ -104,6 +116,7 @@ impl Cardapio {
                 preco_unitario: primeiro.produto.preco_venda,
                 custo_unitario: primeiro.custo,
                 sabores: Vec::new(),
+                brinde: false,
             });
         }
 
@@ -138,6 +151,7 @@ impl Cardapio {
             preco_unitario: preco_dos_sabores(&precos, self.regra)?,
             custo_unitario: CustoUnitario::de_milionesimos(i64::try_from(custo).unwrap_or(i64::MAX)),
             sabores,
+            brinde: false,
         })
     }
 
@@ -175,6 +189,9 @@ impl Cardapio {
         }
         if pedido.forma_pagamento == FormaPagamento::Fiado && pedido.cliente_id.is_none() {
             return invalido("Para vender fiado, escolha o cliente.");
+        }
+        if pedido.cliente_id.is_none() && pedido.itens.iter().any(|i| i.brinde) {
+            return invalido("Para dar um brinde, escolha o cliente.");
         }
         let data_hora = pedido.data_hora.unwrap_or(agora);
         if data_hora > agora {
@@ -294,7 +311,9 @@ impl Aplicacao {
     }
 
     pub fn historico_dos_clientes(&self) -> Resultado<HashMap<Id, HistoricoCliente>> {
-        repositorio::historico_por_cliente(&self.conexao)
+        let dias = Days::new(self.regra_de_fidelidade()?.dias.into());
+        let desde = self.hoje().checked_sub_days(dias).unwrap_or_default();
+        repositorio::historico_por_cliente(&self.conexao, desde)
     }
 
     /// Fiados que ainda têm saldo, do mais antigo para o mais recente.

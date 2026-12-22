@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use chrono::NaiveTime;
 use eframe::egui::{
     self, Button, Key, KeyboardShortcut, Modifiers, Panel, RichText, ScrollArea, TextEdit, Ui,
@@ -5,24 +7,27 @@ use eframe::egui::{
 use egui_extras::Column;
 use egui_phosphor::regular as icones;
 
+use super::formularios::Desfecho;
 use super::{Contexto, clientes};
-use crate::application::cadastros::Lista;
 use crate::application::vendas::{Cardapio, ItemPedido, Pedido};
-use crate::domain::cliente::{Cliente, Tag};
+use crate::domain::cliente::Cliente;
 use crate::domain::data;
 use crate::domain::dinheiro::Dinheiro;
+use crate::domain::fidelidade::RegraFidelidade;
 use crate::domain::texto::{combina, juntar};
 use crate::domain::venda::{
-    Canal, FiadoEmAberto, FormaPagamento, RecebimentoFiado, RegraMeioAMeio, ResumoVendas, StatusVenda, Venda,
+    Canal, FiadoEmAberto, FormaPagamento, HistoricoCliente, RecebimentoFiado, RegraMeioAMeio, ResumoVendas,
+    StatusVenda, Venda,
 };
 use crate::domain::{Id, NOVO};
 use crate::erro::Resultado;
-use crate::ui::componentes::campo::Campo;
+use crate::ui::componentes::campo::{Campo, inteiro};
 use crate::ui::componentes::janela::{Acao, confirmar, consulta, formulario};
 use crate::ui::componentes::periodo::Periodo;
-use crate::ui::componentes::seletor::{filtro_categoria, seletor};
+use crate::ui::componentes::seletor::{com_botao, filtro_categoria, seletor};
 use crate::ui::componentes::{botao, lista};
 
+const MAXIMO_POR_ITEM: i64 = 9999;
 const FINALIZAR: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::S);
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -48,7 +53,8 @@ pub struct Tela {
 struct Dados {
     cardapio: Cardapio,
     clientes: Vec<Cliente>,
-    tags: Vec<Tag>,
+    historico: HashMap<Id, HistoricoCliente>,
+    regra: RegraFidelidade,
     vendas: Vec<Venda>,
     resumo: ResumoVendas,
     fiados: Vec<FiadoEmAberto>,
@@ -63,7 +69,8 @@ impl Default for Dados {
                 regra: RegraMeioAMeio::MaiorPreco,
             },
             clientes: Vec::new(),
-            tags: Vec::new(),
+            historico: HashMap::new(),
+            regra: RegraFidelidade::default(),
             vendas: Vec::new(),
             resumo: ResumoVendas::default(),
             fiados: Vec::new(),
@@ -72,7 +79,7 @@ impl Default for Dados {
 }
 
 enum Janela {
-    Cliente(clientes::Formulario),
+    Cliente(Box<clientes::Formulario>),
     Limpar,
     Detalhes(Venda),
     Cancelar(Venda, Campo),
@@ -115,9 +122,9 @@ impl Default for Rascunho {
 
 impl Rascunho {
     fn adicionar(&mut self, produto: Id) {
-        match self.itens.iter_mut().find(|i| i.sabores == [produto]) {
+        match self.itens.iter_mut().find(|i| i.sabores == [produto] && !i.brinde) {
             Some(item) => item.unidades += 1,
-            None => self.itens.push(ItemPedido { sabores: vec![produto], unidades: 1 }),
+            None => self.itens.push(ItemPedido { sabores: vec![produto], unidades: 1, brinde: false }),
         }
     }
 
@@ -165,11 +172,11 @@ impl Tela {
         let hoje = c.app.hoje();
         let (de, ate) = self.periodo.get_or_insert_with(|| Periodo::novo(hoje, hoje)).datas();
         let vendas = c.app.vendas(de, ate)?;
-        let tags = c.app.itens_da_lista(Lista::Tag)?;
         Ok(Dados {
             cardapio: c.app.cardapio()?,
             clientes: c.app.clientes()?,
-            tags: tags.into_iter().map(|(id, nome)| Tag { id, nome }).collect(),
+            historico: c.app.historico_dos_clientes()?,
+            regra: c.app.regra_de_fidelidade()?,
             resumo: ResumoVendas::de(&vendas),
             vendas,
             fiados: c.app.fiados_em_aberto()?,
@@ -281,7 +288,11 @@ impl Tela {
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 for p in visiveis {
-                    let texto = format!("{}\n{}", p.nome_completo(), p.preco_venda);
+                    let preco = match p.preco_venda {
+                        Dinheiro::ZERO => "Sem preço".to_owned(),
+                        preco => preco.to_string(),
+                    };
+                    let texto = format!("{}\n{preco}", p.nome_completo());
                     if ui.add_sized([166.0, 72.0], Button::new(texto).wrap()).clicked() {
                         adicionar = Some(p.id);
                     }
@@ -312,12 +323,15 @@ impl Tela {
                 ui.horizontal(|ui| {
                     if botao::icone(ui, icones::MINUS, "Diminuir") {
                         item.unidades -= 1;
+                        if item.unidades <= 0 {
+                            remover = Some(indice);
+                        }
                     }
-                    ui.strong(item.unidades.to_string());
+                    inteiro(ui, "Quantidade", &mut item.unidades, MAXIMO_POR_ITEM);
                     if botao::icone(ui, icones::PLUS, "Aumentar") {
-                        item.unidades = (item.unidades + 1).min(9999);
+                        item.unidades = (item.unidades + 1).min(MAXIMO_POR_ITEM);
                     }
-                    if item.unidades <= 0 || botao::icone(ui, icones::TRASH, "Tirar do pedido") {
+                    if botao::icone(ui, icones::TRASH, "Tirar do pedido") {
                         remover = Some(indice);
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -353,23 +367,25 @@ impl Tela {
         });
         let opcoes: Vec<(Option<Id>, String)> = std::iter::once((None, "Sem cliente".to_owned()))
             .chain(dados.clientes.iter().filter(|x| x.ativo).map(|x| {
-                let nome =
-                    if x.telefone.is_empty() { x.nome.clone() } else { format!("{} {}", x.nome, x.telefone) };
-                (Some(x.id), nome)
+                let selo = if fidelidade(dados, x).is_some() { icones::SEAL_CHECK } else { "" };
+                (Some(x.id), format!("{} {} {selo}", x.nome, x.telefone).trim_end().to_owned())
             }))
             .collect();
-        ui.horizontal(|ui| {
-            ui.allocate_ui(egui::vec2(ui.available_width() - 46.0, 0.0), |ui| {
-                let mut escolhido = Some(r.cliente);
-                seletor(ui, "Cliente", "cliente", &mut escolhido, &opcoes, "Sem cliente");
-                r.cliente = escolhido.flatten();
-            });
-            if botao::icone(ui, icones::USER_PLUS, "Cadastrar cliente") {
-                self.aberta = Some(Janela::Cliente(clientes::Formulario::default()));
-            }
-        });
+        let mut escolhido = Some(r.cliente);
+        if com_botao(ui, icones::USER_PLUS, "Cadastrar cliente", |ui| {
+            seletor(ui, "Cliente", "cliente", &mut escolhido, &opcoes, "Sem cliente");
+        }) {
+            self.aberta = Some(Janela::Cliente(Box::default()));
+        }
+        r.cliente = escolhido.flatten();
+        let cliente = dados.clientes.iter().find(|x| Some(x.id) == r.cliente);
+        if let Some(x) = cliente
+            && let Some(merece) = fidelidade(dados, x)
+        {
+            mostrar_fidelidade(ui, dados, x, merece, &mut r.itens);
+        }
         if r.canal == Canal::Delivery
-            && let Some(x) = dados.clientes.iter().find(|x| Some(x.id) == r.cliente)
+            && let Some(x) = cliente
         {
             let endereco = juntar([x.endereco.as_str(), x.bairro.as_str()]);
             ui.weak(if endereco.is_empty() { "Cliente sem endereço cadastrado." } else { &endereco });
@@ -497,17 +513,11 @@ impl Tela {
         let Some(janela) = &mut self.aberta else { return false };
         let (fechar, mudou) = match janela {
             Janela::Cliente(f) => {
-                let acao =
-                    formulario(ui.ctx(), "Novo cliente", 520.0, "Salvar", |ui| f.campos(ui, &dados.tags));
-                let cliente = if acao == Acao::Salvar { f.ler() } else { None };
-                let salvo = cliente.and_then(|x| {
-                    let resultado = c.app.salvar_cliente(&x);
-                    c.avisos.conferir(resultado)
-                });
-                if salvo.is_some() {
-                    self.rascunho.cliente = salvo;
+                let desfecho = f.mostrar(ui, c);
+                if let Desfecho::Salvo(id) = desfecho {
+                    self.rascunho.cliente = Some(id);
                 }
-                (acao == Acao::Fechar || salvo.is_some(), salvo.is_some())
+                (desfecho != Desfecho::Aberta, matches!(desfecho, Desfecho::Salvo(_)))
             }
             Janela::Limpar => {
                 match confirmar(
@@ -590,6 +600,38 @@ impl Tela {
         }
         mudou
     }
+}
+
+/// `Some` para cliente fiel; verdadeiro se está na hora de um brinde.
+fn fidelidade(dados: &Dados, x: &Cliente) -> Option<bool> {
+    let h = dados.historico.get(&x.id).copied().unwrap_or_default();
+    dados.regra.fiel(x.fiel, &h).then(|| dados.regra.merece_brinde(x.fiel, &h))
+}
+
+fn mostrar_fidelidade(ui: &mut Ui, dados: &Dados, x: &Cliente, merece: bool, itens: &mut Vec<ItemPedido>) {
+    let resumo = dados.regra.resumo(&dados.historico.get(&x.id).copied().unwrap_or_default());
+    ui.horizontal(|ui| {
+        lista::selo_fiel(ui, merece, &resumo);
+        ui.strong(if merece { "Cliente fiel: hora do brinde!" } else { "Cliente fiel" });
+    });
+    ui.add(egui::Label::new(RichText::new(&resumo).weak()).wrap());
+    if itens.iter().any(|i| i.brinde) {
+        return;
+    }
+    let produtos: Vec<(Id, String)> = dados
+        .cardapio
+        .produtos
+        .iter()
+        .filter(|p| p.produto.ativo)
+        .map(|p| (p.produto.id, p.produto.nome_completo()))
+        .collect();
+    let mut novo = None;
+    let sugestao = match dados.regra.brinde.as_str() {
+        "" => "Escolha o produto".to_owned(),
+        brinde => format!("Sugestão: {brinde}"),
+    };
+    seletor(ui, "Dar um brinde neste pedido", "brinde", &mut novo, &produtos, &sugestao);
+    itens.extend(novo.map(|id| ItemPedido { sabores: vec![id], unidades: 1, brinde: true }));
 }
 
 fn quantas(vendas: usize) -> String {

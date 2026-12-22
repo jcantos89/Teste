@@ -108,6 +108,20 @@ impl TabelaDeCustos {
         self.somar(ficha, &mut vec![produto])
     }
 
+    /// Verdadeiro se falta informar a quantidade de algum item, inclusive nos
+    /// produtos que compõem um combo. Só chame depois de [`Self::custo`] confirmar que não há ciclo.
+    pub fn receita_incompleta(&self, ficha: &[FichaItem]) -> bool {
+        ficha.iter().any(|i| {
+            i.quantidade == Quantidade::ZERO
+                || match i.componente {
+                    Componente::Insumo(_) => false,
+                    Componente::Produto(id) => {
+                        self.fichas.get(&id).is_some_and(|f| self.receita_incompleta(f))
+                    }
+                }
+        })
+    }
+
     pub fn custo_componente(&self, componente: Componente) -> Result<CustoUnitario, ErroPreco> {
         self.custo_de(componente, &mut Vec::new())
     }

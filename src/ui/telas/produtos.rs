@@ -2,6 +2,7 @@ use eframe::egui::{RichText, Ui};
 use egui_extras::Column;
 use egui_phosphor::regular as icones;
 
+use super::formularios::{FormularioCategoria, FormularioInsumo, concluir};
 use super::{Contexto, excluir_cadastro};
 use crate::application::Aplicacao;
 use crate::application::cadastros::Cadastro;
@@ -17,7 +18,7 @@ use crate::domain::{Id, NOVO};
 use crate::erro::Resultado;
 use crate::ui::componentes::campo::Campo;
 use crate::ui::componentes::janela::{Acao, confirmar, formulario};
-use crate::ui::componentes::seletor::{filtro_categoria, seletor};
+use crate::ui::componentes::seletor::{com_botao, filtro_categoria, seletor};
 use crate::ui::componentes::{botao, lista};
 use crate::ui::tema;
 
@@ -54,6 +55,8 @@ struct Formulario {
     preco_manual: bool,
     preco: Campo,
     ficha: Vec<LinhaFicha>,
+    novo_insumo: Option<FormularioInsumo>,
+    nova_categoria: Option<FormularioCategoria>,
 }
 
 #[derive(Default)]
@@ -73,6 +76,8 @@ impl Formulario {
             preco_manual: false,
             preco: Campo::default(),
             ficha: vec![LinhaFicha::default()],
+            novo_insumo: None,
+            nova_categoria: None,
         }
     }
 
@@ -85,12 +90,17 @@ impl Formulario {
             margem: Campo::percentual(p.margem_desejada),
             preco_manual: p.preco_manual,
             preco: Campo::dinheiro_ou_vazio(p.preco_venda),
+            novo_insumo: None,
+            nova_categoria: None,
             ficha: p
                 .ficha
                 .iter()
                 .map(|i| LinhaFicha {
                     componente: Some(i.componente),
-                    quantidade: Campo::novo(i.quantidade.escrever(1)),
+                    quantidade: match i.quantidade {
+                        Quantidade::ZERO => Campo::default(),
+                        informada => Campo::novo(informada.escrever(1)),
+                    },
                 })
                 .collect(),
         }
@@ -112,7 +122,11 @@ impl Formulario {
                 .ficha
                 .iter()
                 .filter_map(|l| {
-                    let quantidade = Quantidade::ler(&l.quantidade.texto, 1).ok()?;
+                    // Em branco = a informar.
+                    let quantidade = match l.quantidade.texto.trim() {
+                        "" => Quantidade::ZERO,
+                        texto => Quantidade::ler(texto, 1).ok()?,
+                    };
                     Some(FichaItem { componente: l.componente?, quantidade })
                 })
                 .collect(),
@@ -126,8 +140,8 @@ impl Formulario {
         let preco = if self.preco_manual { self.preco.ler_dinheiro() } else { Some(Dinheiro::ZERO) };
         let mut completa = true;
         for linha in &mut self.ficha {
-            completa &=
-                linha.quantidade.ler(|t| Quantidade::ler(t, 1)).is_some() && linha.componente.is_some();
+            completa &= linha.quantidade.ler_opcional(|t| Quantidade::ler(t, 1)).is_some()
+                && linha.componente.is_some();
         }
         (nome.is_some() && margem.is_some() && preco.is_some() && completa && self.categoria.is_some())
             .then(|| self.rascunho())
@@ -189,7 +203,7 @@ impl Tela {
             .filter(|p| combina(&self.busca, &p.produto.nome, ""))
             .collect();
         let vazio = if dados.produtos.is_empty() {
-            "Nenhum produto ainda. Cadastre os insumos e depois clique em \"Novo produto\"."
+            "Nenhum produto ainda. Cadastre os insumos e clique em \"Novo produto\", ou carregue o cardápio dos panfletos em Configurações."
         } else {
             "Nenhum produto encontrado."
         };
@@ -212,9 +226,20 @@ impl Tela {
                 let p = visiveis[i];
                 lista::texto(linha, p.produto.nome_completo());
                 lista::texto(linha, nome(&dados.categorias, p.produto.categoria_id));
-                lista::texto(linha, em_reais(p.custo).to_string());
-                lista::texto(linha, p.preco_sugerido.to_string());
-                lista::texto(linha, p.produto.preco_venda.to_string());
+                if p.receita_incompleta {
+                    linha.col(|ui| lista::etiqueta(ui, "A completar", true));
+                    lista::texto(linha, "—");
+                } else {
+                    lista::texto(linha, em_reais(p.custo).to_string());
+                    lista::texto(linha, p.preco_sugerido.to_string());
+                }
+                linha.col(|ui| {
+                    if p.produto.preco_venda == Dinheiro::ZERO {
+                        lista::etiqueta(ui, "Sem preço", true);
+                    } else {
+                        ui.label(p.produto.preco_venda.to_string());
+                    }
+                });
                 linha.col(|ui| mostrar_margem(ui, p));
                 linha.col(|ui| {
                     if !p.produto.ativo {
@@ -248,8 +273,9 @@ impl Tela {
 
     fn mostrar_janela(&mut self, ui: &mut Ui, c: &mut Contexto<'_>) {
         let (Some(mut janela), Some(dados)) = (self.aberta.take(), &self.dados) else { return };
+        let mut mudou = false;
         let manter = match &mut janela {
-            Janela::Produto(f) => mostrar_formulario(ui, c, f, dados),
+            Janela::Produto(f) => mostrar_formulario(ui, c, f, dados, &mut mudou),
             Janela::Revisar(p) => mostrar_revisao(ui, c, p),
             Janela::Excluir(id, nome) => {
                 let mensagem = format!("\"{nome}\" sairá da lista de produtos.");
@@ -266,13 +292,21 @@ impl Tela {
         };
         if manter {
             self.aberta = Some(janela);
-        } else {
+        }
+        if !manter || mudou {
             self.dados = None;
         }
     }
 }
 
-fn mostrar_formulario(ui: &mut Ui, c: &mut Contexto<'_>, f: &mut Formulario, dados: &Dados) -> bool {
+/// Verdadeiro enquanto a janela deve continuar aberta. `mudou` pede para ler os dados de novo.
+fn mostrar_formulario(
+    ui: &mut Ui,
+    c: &mut Contexto<'_>,
+    f: &mut Formulario,
+    dados: &Dados,
+    mudou: &mut bool,
+) -> bool {
     let categorias: Vec<(Id, String)> = dados.categorias.iter().map(|x| (x.id, x.nome.clone())).collect();
     let usados: Vec<Componente> = f.ficha.iter().filter_map(|l| l.componente).collect();
     let mut opcoes: Vec<(Componente, String)> = dados
@@ -292,7 +326,11 @@ fn mostrar_formulario(ui: &mut Ui, c: &mut Contexto<'_>, f: &mut Formulario, dad
     let acao = formulario(ui.ctx(), titulo, 660.0, "Salvar", |ui| {
         ui.columns(3, |col| {
             f.nome.mostrar(&mut col[0], "Nome *");
-            seletor(&mut col[1], "Categoria", "categoria", &mut f.categoria, &categorias, "Escolha");
+            if com_botao(&mut col[1], icones::PLUS, "Cadastrar categoria", |ui| {
+                seletor(ui, "Categoria", "categoria", &mut f.categoria, &categorias, "Escolha");
+            }) {
+                f.nova_categoria = Some(FormularioCategoria::default());
+            }
             f.tamanho.mostrar(&mut col[2], "Tamanho (opcional)");
         });
         ui.separator();
@@ -324,12 +362,40 @@ fn mostrar_formulario(ui: &mut Ui, c: &mut Contexto<'_>, f: &mut Formulario, dad
         if let Some(i) = remover {
             f.ficha.remove(i);
         }
-        if ui.button(format!("{} Adicionar item", icones::PLUS)).clicked() {
-            f.ficha.push(LinhaFicha::default());
-        }
+        ui.horizontal(|ui| {
+            if ui.button(format!("{} Adicionar item", icones::PLUS)).clicked() {
+                f.ficha.push(LinhaFicha::default());
+            }
+            if ui
+                .button(format!("{} Cadastrar ingrediente", icones::CARROT))
+                .on_hover_text("Cadastra um insumo novo e já o coloca nesta ficha")
+                .clicked()
+            {
+                f.novo_insumo = Some(FormularioInsumo::default());
+            }
+        });
         ui.separator();
         mostrar_preco(ui, f, &dados.custos);
     });
+    if let Some(novo) = &mut f.novo_insumo {
+        let desfecho = novo.mostrar(ui, c);
+        if let Some(id) = concluir(&mut f.novo_insumo, desfecho) {
+            // Entra na primeira linha sem item, ou em uma nova.
+            let componente = Some(Componente::Insumo(id));
+            match f.ficha.iter_mut().find(|l| l.componente.is_none()) {
+                Some(linha) => linha.componente = componente,
+                None => f.ficha.push(LinhaFicha { componente, ..LinhaFicha::default() }),
+            }
+            *mudou = true;
+        }
+    }
+    if let Some(nova) = &mut f.nova_categoria {
+        let desfecho = nova.mostrar(ui, c);
+        if let Some(id) = concluir(&mut f.nova_categoria, desfecho) {
+            f.categoria = Some(id);
+            *mudou = true;
+        }
+    }
     match acao {
         Acao::Nada => true,
         Acao::Fechar => false,
@@ -362,6 +428,13 @@ fn mostrar_preco(ui: &mut Ui, f: &mut Formulario, custos: &TabelaDeCustos) {
     match simulado {
         Err(erro) => {
             ui.colored_label(tema::texto_erro(ui), erro.to_string());
+        }
+        Ok(p) if p.receita_incompleta => {
+            let texto = "Receita incompleta: informe as quantidades para ver o custo e o preço sugerido.";
+            lista::etiqueta(ui, texto, true);
+            if !f.preco_manual {
+                ui.weak("Para já vender, escolha \"Definir outro\" e digite o preço.");
+            }
         }
         Ok(p) => {
             ui.horizontal(|ui| {

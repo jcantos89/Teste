@@ -258,3 +258,33 @@ fn atualizar_o_banco_nao_muda_os_impostos_do_usuario() {
         "lucro_presumido"
     );
 }
+
+#[test]
+fn atualizar_o_banco_mantem_fichas_clientes_e_vendas() {
+    let (raiz, pastas) = banco_na_versao_3(
+        "INSERT INTO insumo (nome, categoria_id, unidade_exibicao, unidade_base, fator_conversao)
+             VALUES ('Queijo', 1, 'kg', 'g', 1000);
+         INSERT INTO produto (nome, categoria_id, preco_venda) VALUES ('Pizza', 1, 5000), ('Combo', 1, 6000);
+         INSERT INTO ficha_item (produto_id, insumo_id, componente_id, quantidade)
+             VALUES (1, 1, NULL, 300000), (2, NULL, 1, 1000);
+         INSERT INTO cliente (nome) VALUES ('Ana');
+         INSERT INTO venda (data_hora, cliente_id, forma_pagamento, total)
+             VALUES ('2026-01-10 20:00:00', 1, 'pix', 5000);
+         INSERT INTO venda_item (venda_id, produto_id, descricao, quantidade, preco_unitario, custo_unitario)
+             VALUES (1, 1, 'Pizza', 1000, 5000, 0);",
+    );
+    let app = Aplicacao::iniciar(&pastas).unwrap();
+    let quantidades: Vec<_> = app
+        .produtos()
+        .unwrap()
+        .iter()
+        .flat_map(|p| p.produto.ficha.iter().map(|f| f.quantidade.milesimos()).collect::<Vec<_>>())
+        .collect();
+    assert_eq!(quantidades, [1000, 300_000]);
+    assert!(!app.clientes().unwrap()[0].fiel);
+    let dia = chrono::NaiveDate::from_ymd_opt(2026, 1, 10).unwrap();
+    let venda = app.vendas(dia, dia).unwrap().remove(0);
+    assert_eq!((venda.total.centavos(), venda.itens.len(), venda.itens[0].brinde), (5000, 1, false));
+    let conexao = Connection::open(raiz.path().join("pizzaria.db")).unwrap();
+    assert_eq!(numero(&conexao, "SELECT count(*) FROM pragma_foreign_key_check"), 0);
+}

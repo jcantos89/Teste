@@ -37,6 +37,13 @@ impl Aplicacao {
             if insumo.estoque_atual < Quantidade::ZERO {
                 return invalido("O estoque inicial não pode ser negativo.");
             }
+            let igual = repositorio::listar(&tx)?
+                .into_iter()
+                .find(|outro| normalizar(&outro.nome) == normalizar(&insumo.nome));
+            if let Some(outro) = igual {
+                let situacao = if outro.ativo { "" } else { " (inativo)" };
+                return invalido(format!("Já existe o insumo {}{situacao}.", outro.nome));
+            }
         } else if let Some(anterior) = repositorio::buscar(&tx, insumo.id)?
             && anterior.unidade.base() != insumo.unidade.base()
             && repositorio::tem_historico(&tx, insumo.id)?

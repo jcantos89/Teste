@@ -8,6 +8,7 @@ use crate::domain::analise::{
 use crate::domain::data::{primeiro_dia_do_mes, somar_meses, ultimo_dia_do_mes};
 use crate::domain::dinheiro::Dinheiro;
 use crate::domain::financeiro::{Desempenho, Fluxo, fluxo_diario, fluxo_mensal, por_categoria};
+use crate::domain::imposto::RegimeTributario;
 use crate::domain::venda::{FiadoEmAberto, ResumoVendas};
 use crate::erro::Resultado;
 use crate::infrastructure::repositorios::fluxo;
@@ -91,6 +92,11 @@ impl Aplicacao {
                 .filter(|d| d.pago_em.is_none() && d.vencimento < hoje)
                 .map(|d| d.valor)
                 .sum(),
+            limite_mei: if self.regime()? == RegimeTributario::Mei {
+                self.limite_mei()?.aviso()
+            } else {
+                None
+            },
             fiado: self.fiados_em_aberto()?.iter().map(FiadoEmAberto::saldo).sum(),
         };
         Ok(Painel {

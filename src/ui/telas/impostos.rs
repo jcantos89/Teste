@@ -1,15 +1,17 @@
 use chrono::{Days, NaiveDate};
-use eframe::egui::{RichText, ScrollArea, Ui, vec2};
+use eframe::egui::{Grid, ProgressBar, RichText, ScrollArea, Ui, vec2};
 use egui_extras::Column;
 use egui_phosphor::regular as icones;
 
 use super::Contexto;
+use crate::application::mei::{AnoMei, DadosMei};
 use crate::domain::data;
 use crate::domain::dinheiro::Dinheiro;
 use crate::domain::imposto::{
     CodigoTributo, EstimativaImpostos, RegimeTributario, TributoConfig, aliquota_do_simples,
     faturamento_para_imposto, vendas_para_pagar,
 };
+use crate::domain::mei::{AtividadeMei, GuiaMei, LimiteMei, RegrasDoAno};
 use crate::domain::percentual::Percentual;
 use crate::erro::Resultado;
 use crate::ui::componentes::campo::Campo;
@@ -17,6 +19,7 @@ use crate::ui::componentes::cartao::cartao;
 use crate::ui::componentes::janela::{Acao, formulario};
 use crate::ui::componentes::periodo::navegar_mes;
 use crate::ui::componentes::{botao, lista};
+use crate::ui::tema;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 enum Aba {
@@ -35,6 +38,7 @@ pub struct Tela {
     alvo: Campo,
     percentual: Option<Campo>,
     so_daqui_em_diante: bool,
+    mei: Option<CamposMei>,
 }
 
 struct Dados {
@@ -44,6 +48,45 @@ struct Dados {
     faturamento_12_meses: Dinheiro,
     /// Dos últimos 90 dias, para o simulador.
     margem_bruta: Option<Percentual>,
+    /// Só no regime MEI.
+    limite_mei: Option<LimiteMei>,
+}
+
+struct CamposMei {
+    atividade: AtividadeMei,
+    abertura: Campo,
+    vendido_fora: Campo,
+    /// Salário mínimo deste ano e do próximo.
+    anos: Vec<(AnoMei, Campo)>,
+}
+
+impl CamposMei {
+    fn de(d: DadosMei) -> Self {
+        Self {
+            atividade: d.atividade,
+            abertura: d.abertura.map(Campo::data).unwrap_or_default(),
+            vendido_fora: Campo::dinheiro_ou_vazio(
+                d.anos.first().map(|a| a.vendido_fora).unwrap_or_default(),
+            ),
+            anos: d.anos.into_iter().map(|a| (a, Campo::dinheiro(a.salario_minimo))).collect(),
+        }
+    }
+
+    fn ler(&mut self) -> Option<DadosMei> {
+        let abertura = self.abertura.ler_opcional(data::ler);
+        let fora = self.vendido_fora.ler_dinheiro_ou_zero();
+        let anos: Vec<Option<AnoMei>> = self
+            .anos
+            .iter_mut()
+            .map(|(a, campo)| Some(AnoMei { salario_minimo: campo.ler_dinheiro()?, ..*a }))
+            .collect();
+        let mut anos = anos.into_iter().collect::<Option<Vec<_>>>()?;
+        let fora = fora?;
+        if let Some(atual) = anos.first_mut() {
+            atual.vendido_fora = fora;
+        }
+        Some(DadosMei { atividade: self.atividade, abertura: abertura?, anos })
+    }
 }
 
 struct Formulario {
@@ -97,11 +140,16 @@ impl Tela {
         self.dados = None;
         self.percentual = None;
         self.so_daqui_em_diante = false;
+        self.mei = None;
     }
 
     fn carregar(c: &Contexto<'_>, mes: NaiveDate) -> Resultado<Dados> {
         let hoje = c.app.hoje();
         Ok(Dados {
+            limite_mei: match c.app.regime()? {
+                RegimeTributario::Mei => Some(c.app.limite_mei()?),
+                _ => None,
+            },
             regime: c.app.regime()?,
             tributos: c.app.tributos()?,
             estimativa: c.app.impostos_do_mes(mes)?,
@@ -157,6 +205,9 @@ impl Tela {
             ui.label(format!("sobre um faturamento de {}", e.faturamento));
         });
         avisar_pendencias(ui, e);
+        if let Some(limite) = &dados.limite_mei {
+            mostrar_limite_mei(ui, limite);
+        }
         ui.add_space(6.0);
         lista::tabela(
             ui,
@@ -219,6 +270,14 @@ impl Tela {
                 return true;
             }
             // Com um percentual só, a tabela apenas repetiria o campo.
+            if dados.tributos.len() == 1 {
+                return false;
+            }
+        } else if regime == RegimeTributario::Mei {
+            if self.mostrar_mei(ui, c, dados) {
+                return true;
+            }
+            // O quadro já mostra a guia; a tabela só serve para o histórico de valores fixados.
             if dados.tributos.len() == 1 {
                 return false;
             }
@@ -300,6 +359,79 @@ impl Tela {
         let salvou = c.avisos.conferir(resultado).is_some();
         if salvou {
             c.avisos.sucesso("Percentual salvo.");
+        }
+        salvou
+    }
+
+    fn mostrar_mei(&mut self, ui: &mut Ui, c: &mut Contexto<'_>, dados: &Dados) -> bool {
+        if self.mei.is_none() {
+            let lidos = c.app.dados_mei();
+            self.mei = c.avisos.conferir(lidos).map(CamposMei::de);
+        }
+        let Some(campos) = &mut self.mei else { return false };
+        let mut salvar = false;
+        let mut fixar = false;
+        let mut calcular = false;
+        let atual = dados.tributos.last();
+        let fixado = atual.filter(|t| !t.a_informar());
+        cartao(ui, "Sua guia mensal (DAS-MEI)", |ui| {
+            ui.horizontal(|ui| {
+                ui.label("Atividade do CNPJ:");
+                for &opcao in AtividadeMei::TODOS {
+                    ui.radio_value(&mut campos.atividade, opcao, opcao.rotulo());
+                }
+            });
+            let atividade = campos.atividade;
+            ui.columns(4, |col| {
+                for (coluna, (ano, campo)) in col.iter_mut().zip(&mut campos.anos) {
+                    campo.mostrar_dinheiro(coluna, &format!("Salário mínimo de {} *", ano.ano));
+                }
+                campos.abertura.mostrar_data(&mut col[2], "Abertura do CNPJ");
+                let ano = campos.anos.first().map_or(0, |(a, _)| a.ano);
+                let rotulo = format!("Vendido fora daqui em {ano}");
+                campos
+                    .vendido_fora
+                    .mostrar_dinheiro(&mut col[3], &rotulo)
+                    .on_hover_text("Vendas deste ano que não estão no programa. Contam para o limite.");
+            });
+            tabela_mei(ui, &campos.anos, atividade);
+            if let Some((a, _)) = campos.anos.iter().find(|(a, _)| !a.salario_oficial) {
+                ui.weak(format!(
+                    "O salário mínimo de {} é o último anunciado. Confira quando o decreto sair.",
+                    a.ano
+                ));
+            }
+            ui.weak("Empregado com carteira: a parte da empresa é 3% de INSS e 8% de FGTS. Ajuste em Funcionários.");
+            if let Some(t) = fixado {
+                let texto = format!("Vale o que você informou no lugar do cálculo: {}.", t.descricao());
+                lista::etiqueta(ui, &texto, true);
+            }
+            ui.horizontal(|ui| {
+                salvar = botao::principal(ui, "Salvar dados do MEI").clicked();
+                fixar = ui.button("Usar outro valor de guia").clicked();
+                calcular = fixado.is_some() && ui.button("Voltar ao valor calculado").clicked();
+            });
+        });
+        if fixar && let Some(t) = atual {
+            self.formulario = Some(Formulario::de(t, dados.faturamento_12_meses));
+        }
+        if calcular && let Some(t) = fixado {
+            let resultado = c.app.salvar_tributo(&TributoConfig {
+                aliquota: None,
+                valor_fixo: Dinheiro::ZERO,
+                confirmado: false,
+                ..t.clone()
+            });
+            return c.avisos.conferir(resultado).is_some();
+        }
+        if !salvar {
+            return false;
+        }
+        let Some(novos) = campos.ler() else { return false };
+        let resultado = c.app.salvar_dados_mei(&novos);
+        let salvou = c.avisos.conferir(resultado).is_some();
+        if salvou {
+            c.avisos.sucesso("Dados do MEI salvos.");
         }
         salvou
     }
@@ -399,6 +531,55 @@ impl Tela {
         self.formulario = None;
         acao == Acao::Salvar
     }
+}
+
+/// A guia item a item, com o limite do ano, lado a lado.
+fn tabela_mei(ui: &mut Ui, anos: &[(AnoMei, Campo)], atividade: AtividadeMei) {
+    let colunas: Vec<_> = anos
+        .iter()
+        .filter_map(|(a, campo)| {
+            let salario = campo.texto.parse().unwrap_or(a.salario_minimo);
+            Some((a.ano, RegrasDoAno::de(a.ano), GuiaMei::calcular(a.ano, atividade, salario).ok()?))
+        })
+        .collect();
+    Grid::new("guia_mei").num_columns(colunas.len() + 1).spacing([40.0, 4.0]).show(ui, |ui| {
+        ui.label("");
+        for (ano, ..) in &colunas {
+            ui.strong(ano.to_string());
+        }
+        ui.end_row();
+        let mut linha = |rotulo: &str, valor: &dyn Fn(&RegrasDoAno, &GuiaMei) -> String, forte: bool| {
+            ui.label(rotulo);
+            for (_, regras, guia) in &colunas {
+                let texto = RichText::new(valor(regras, guia));
+                ui.label(if forte { texto.strong() } else { texto });
+            }
+            ui.end_row();
+        };
+        linha("INSS (5% do salário mínimo)", &|_, g| g.inss.to_string(), false);
+        linha("ICMS", &|_, g| g.icms.to_string(), false);
+        linha("ISS", &|_, g| g.iss.to_string(), false);
+        linha("CBS e IBS", &|_, g| g.cbs_ibs.to_string(), false);
+        linha("Guia de cada mês", &|_, g| g.total().to_string(), true);
+        linha("Limite de faturamento no ano", &|r, _| r.limite.to_string(), false);
+        linha("Empregados permitidos", &|r, _| format!("até {}", r.empregados), false);
+    });
+}
+
+fn mostrar_limite_mei(ui: &mut Ui, l: &LimiteMei) {
+    cartao(ui, &format!("Limite do MEI em {}", l.ano), |ui| {
+        ui.label(format!("Faturado: {} de {} ({})", l.faturado, l.limite, l.usado()));
+        let fracao = l.usado().centesimos() as f32 / 10_000.0;
+        ui.add(ProgressBar::new(fracao.min(1.0)).desired_height(10.0).fill(tema::DESTAQUE));
+        match l.aviso() {
+            Some(aviso) => lista::etiqueta(ui, &format!("{} {aviso}", icones::WARNING), true),
+            None => {
+                if let Some(projecao) = l.projecao {
+                    ui.weak(format!("No ritmo atual, o ano fecha em {projecao}."));
+                }
+            }
+        }
+    });
 }
 
 fn avisar_pendencias(ui: &mut Ui, e: &EstimativaImpostos) {

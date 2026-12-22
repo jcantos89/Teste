@@ -3,6 +3,7 @@ use egui_extras::Column;
 use egui_phosphor::regular as icones;
 
 use super::Contexto;
+use super::formularios::{FormularioInsumo, concluir};
 use crate::domain::Id;
 use crate::domain::dinheiro::Dinheiro;
 use crate::domain::estoque::{LancamentoManual, LinhaExtrato, OrigemMovimento};
@@ -13,7 +14,7 @@ use crate::erro::Resultado;
 use crate::ui::componentes::campo::Campo;
 use crate::ui::componentes::janela::{Acao, formulario};
 use crate::ui::componentes::periodo::Periodo;
-use crate::ui::componentes::seletor::seletor;
+use crate::ui::componentes::seletor::{com_botao, seletor};
 use crate::ui::componentes::{botao, lista};
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -52,11 +53,12 @@ struct Formulario {
     tipo: Tipo,
     quantidade: Campo,
     motivo: Campo,
+    novo_insumo: Option<FormularioInsumo>,
 }
 
 impl Formulario {
     fn novo(insumo: Option<Id>, tipo: Tipo) -> Self {
-        Self { insumo, tipo, quantidade: Campo::default(), motivo: Campo::default() }
+        Self { insumo, tipo, quantidade: Campo::default(), motivo: Campo::default(), novo_insumo: None }
     }
 }
 
@@ -230,7 +232,11 @@ impl Tela {
         let opcoes: Vec<(Id, String)> =
             dados.insumos.iter().filter(|i| i.ativo).map(|i| (i.id, i.nome.clone())).collect();
         let acao = formulario(ui.ctx(), "Lançamento no estoque", 440.0, "Salvar", |ui| {
-            seletor(ui, "Insumo *", "insumo", &mut f.insumo, &opcoes, "Escolha");
+            if com_botao(ui, icones::PLUS, "Cadastrar insumo", |ui| {
+                seletor(ui, "Insumo *", "insumo", &mut f.insumo, &opcoes, "Escolha");
+            }) {
+                f.novo_insumo = Some(FormularioInsumo::default());
+            }
             ui.horizontal(|ui| {
                 ui.radio_value(&mut f.tipo, Tipo::Contagem, "Contagem");
                 ui.radio_value(&mut f.tipo, Tipo::Perda, "Perda");
@@ -250,6 +256,13 @@ impl Tela {
                 ui.label(format!("O sistema tem agora: {}", quantidade(i, i.estoque_atual)));
             }
         });
+        if let Some(novo) = &mut f.novo_insumo {
+            let desfecho = novo.mostrar(ui, c);
+            if let Some(id) = concluir(&mut f.novo_insumo, desfecho) {
+                f.insumo = Some(id);
+                return true;
+            }
+        }
         let mut feito = false;
         if acao == Acao::Salvar {
             let Some(i) = dados.insumos.iter().find(|i| Some(i.id) == f.insumo) else {

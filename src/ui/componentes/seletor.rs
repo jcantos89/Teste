@@ -61,6 +61,21 @@ pub fn seletor<T: Clone + PartialEq>(
     });
 }
 
+/// Conteúdo com um botão de ícone à direita; verdadeiro quando ele é clicado.
+pub fn com_botao(ui: &mut Ui, icone: &str, dica: &str, conteudo: impl FnOnce(&mut Ui)) -> bool {
+    // Alinhado pelo topo, para o rótulo ficar na linha dos campos vizinhos.
+    ui.horizontal_top(|ui| {
+        let largura = ui.available_width() - 46.0;
+        ui.allocate_ui(eframe::egui::vec2(largura, 0.0), conteudo);
+        ui.vertical(|ui| {
+            ui.add_space(16.0);
+            botao::icone(ui, icone, dica)
+        })
+        .inner
+    })
+    .inner
+}
+
 /// Filtro de categoria para o topo das listas.
 pub fn filtro_categoria<'a>(
     ui: &mut Ui,
@@ -112,15 +127,11 @@ impl SeletorComCriacao {
             }
             return criar;
         }
-        ui.horizontal(|ui| {
-            let largura = ui.available_width() - 46.0;
-            ui.allocate_ui(eframe::egui::vec2(largura, 0.0), |ui| {
-                seletor(ui, rotulo, rotulo, valor, opcoes, "Escolha");
-            });
-            if botao::icone(ui, icones::PLUS, "Criar outra categoria") {
-                self.novo = Some(Campo::default());
-            }
-        });
+        if com_botao(ui, icones::PLUS, "Criar outra categoria", |ui| {
+            seletor(ui, rotulo, rotulo, valor, opcoes, "Escolha");
+        }) {
+            self.novo = Some(Campo::default());
+        }
         None
     }
 }

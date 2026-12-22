@@ -98,6 +98,7 @@ pub fn cliente(nome: &str, telefone: &str) -> Cliente {
         aniversario: None,
         observacoes: String::new(),
         ativo: true,
+        fiel: false,
         tags: vec![],
     }
 }

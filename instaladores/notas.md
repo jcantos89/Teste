@@ -1,4 +1,12 @@
-Primeira versão do Pizzaria Gestor: vendas, estoque, clientes, finanças, impostos, relatórios e dashboard, sem internet e com tudo guardado no seu computador.
+Versão 0.1.1 do Pizzaria Gestor.
+
+## O que mudou
+
+- **Quantidade digitada na venda:** clique no número e escreva 100, sem apertar o + cem vezes.
+- **Clientes fiéis:** selo no cadastro e na venda, com lembrete de brinde. O brinde sai do estoque e não é cobrado.
+- **Cadastro sem sair da janela:** ingrediente e categoria no produto; insumo e fornecedor na compra; insumo no estoque; tag no cliente.
+- **Cardápio dos panfletos:** Configurações > Carregar cardápio cadastra produtos e ingredientes, sem preço nem estoque.
+- **MEI de 2027 em diante:** guia mensal calculada com CBS e IBS, novo limite de faturamento e aviso quando ele se aproxima.
 
 ## Qual arquivo baixar
 
@@ -11,11 +19,10 @@ Primeira versão do Pizzaria Gestor: vendas, estoque, clientes, finanças, impos
 
 **Linux:** nas propriedades do arquivo, permita a execução e abra-o. Pelo terminal: `chmod +x PizzariaGestor-*.AppImage`.
 
-## Antes de começar
+## Antes de atualizar
 
-- Se você já usava o programa compilado, seus dados continuam no mesmo lugar e aparecem sozinhos. Faça um backup em Configurações antes de abrir esta versão.
-- Em **Impostos > Alíquotas**, troque os 4% iniciais pelo percentual do seu contador.
-- Para conhecer sem mexer nos seus dados, use o atalho "Pizzaria Gestor (demonstração)" no menu Iniciar ou a opção `--demo` no Linux.
-- Mude a pasta dos backups automáticos para outro disco ou guarde uma cópia em um pendrive.
+- Faça um backup em Configurações. Depois, instale por cima: seus dados continuam no mesmo lugar.
+- Um banco aberto nesta versão não abre mais na 0.1.0.
+- Quem usa MEI em Impostos deve conferir a atividade e o salário mínimo em **Alíquotas**.
 
 `SHA256SUMS.txt` serve para conferir se o download está íntegro.

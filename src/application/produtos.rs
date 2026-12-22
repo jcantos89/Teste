@@ -20,11 +20,23 @@ pub struct ProdutoCalculado {
     pub margem_real: Option<Percentual>,
     /// O custo variou desde a última vez em que o preço foi definido.
     pub revisar_preco: bool,
+    /// Falta a quantidade de algum ingrediente: o custo é parcial e não serve para sugerir preço.
+    pub receita_incompleta: bool,
 }
 
 impl Aplicacao {
     pub fn categorias_produto(&self) -> Resultado<Vec<CategoriaProduto>> {
         repositorio::categorias(&self.conexao)
+    }
+
+    /// Devolve a categoria existente se já houver uma com o mesmo nome.
+    pub fn criar_categoria_produto(&mut self, nova: &CategoriaProduto) -> Resultado<Id> {
+        let nome = exigir_nome(&nova.nome)?;
+        let igual = self.categorias_produto()?.into_iter().find(|c| normalizar(&c.nome) == normalizar(&nome));
+        match igual {
+            Some(c) => Ok(c.id),
+            None => repositorio::criar_categoria(&self.conexao, &CategoriaProduto { nome, ..nova.clone() }),
+        }
     }
 
     pub fn tabela_de_custos(&self) -> Resultado<TabelaDeCustos> {
@@ -44,10 +56,11 @@ impl Aplicacao {
     }
 
     /// Salvar conta como revisão do preço. Sem preço manual, vale o sugerido.
+    /// Quantidade zero na ficha significa "a informar"; até lá, o preço não muda.
     pub fn salvar_produto(&mut self, produto: &Produto) -> Resultado<Id> {
         let nome = exigir_nome(&produto.nome)?;
-        if produto.ficha.iter().any(|i| i.quantidade <= Quantidade::ZERO) {
-            return invalido("As quantidades da ficha técnica devem ser maiores que zero.");
+        if produto.ficha.iter().any(|i| i.quantidade < Quantidade::ZERO) {
+            return invalido("As quantidades da ficha técnica não podem ser negativas.");
         }
         let repetido = (1..produto.ficha.len())
             .any(|i| produto.ficha[..i].iter().any(|outro| outro.componente == produto.ficha[i].componente));
@@ -58,7 +71,11 @@ impl Aplicacao {
             return invalido("O preço não pode ser negativo.");
         }
         let calculado = calcular(&self.tabela_de_custos()?, produto.clone())?;
-        let preco_venda = if produto.preco_manual { produto.preco_venda } else { calculado.preco_sugerido };
+        let preco_venda = if produto.preco_manual || calculado.receita_incompleta {
+            produto.preco_venda
+        } else {
+            calculado.preco_sugerido
+        };
         let produto = Produto {
             nome,
             tamanho: produto.tamanho.trim().to_owned(),
@@ -84,10 +101,13 @@ impl Aplicacao {
 
 fn calcular(custos: &TabelaDeCustos, produto: Produto) -> Resultado<ProdutoCalculado> {
     let custo = custos.custo(produto.id, &produto.ficha)?;
+    let sugerido = preco_sugerido(custo, produto.margem_desejada)?;
+    let receita_incompleta = custos.receita_incompleta(&produto.ficha);
     Ok(ProdutoCalculado {
-        preco_sugerido: preco_sugerido(custo, produto.margem_desejada)?,
-        margem_real: margem_real(custo, produto.preco_venda),
-        revisar_preco: custo_mudou(produto.custo_revisado, custo),
+        preco_sugerido: if receita_incompleta { Dinheiro::ZERO } else { sugerido },
+        margem_real: margem_real(custo, produto.preco_venda).filter(|_| !receita_incompleta),
+        revisar_preco: !receita_incompleta && custo_mudou(produto.custo_revisado, custo),
+        receita_incompleta,
         custo,
         produto,
     })
