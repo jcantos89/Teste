@@ -168,19 +168,25 @@ fictícios". Para recomeçar, feche o programa e apague essa pasta.
 
 ## Impostos e CBS
 
-Tudo fica na tela **Impostos**, na aba **Alíquotas**:
+Na tela **Impostos**, aba **Alíquotas**, digite o percentual do faturamento que vai para impostos
+e clique em "Salvar percentual". O programa o aplica a tudo o que foi vendido no mês. O campo
+começa com 4%, só como ponto de partida: troque pelo número do seu contador.
 
-1. Escolha o regime: MEI, Simples Nacional ou Lucro Presumido.
-2. Edite cada tributo. No Simples, o programa calcula a alíquota efetiva do Anexo I a partir
-   do faturamento dos últimos 12 meses. No MEI, informe o valor fixo da guia.
-3. Confirme os números com seu contador e marque "Confirmei com meu contador".
+Quando o percentual mudar, marque "Mudar só a partir deste mês": os meses anteriores continuam
+com o antigo. Sem marcar, a correção vale para todo o período em que ele estava em vigor.
+
+### Cálculo detalhado (opcional)
+
+Quem prefere separar cada tributo pode trocar "Percentual único" por MEI, Simples Nacional ou
+Lucro Presumido e editar cada linha. No Simples, o programa calcula a alíquota efetiva do Anexo I
+a partir do faturamento dos últimos 12 meses. No MEI, informe o valor fixo da guia.
 
 A **CBS** e o **IBS** têm alíquota, base de cálculo e redução próprias e, no Lucro Presumido,
 substituem PIS e COFINS a partir de 01/01/2027. A alíquota começa vazia, como "A informar", e
 o total avisa que está incompleto até você preenchê-la.
 
 Quando uma alíquota mudar, edite o tributo e informe o mês em "Vale a partir de". Os meses
-anteriores continuam com a antiga. Já a troca de **regime** vale para todos os meses mostrados.
+anteriores continuam com a antiga. Já a troca da **forma de calcular** vale para todos os meses mostrados.
 
 A estimativa usa tudo o que foi vendido no mês, inclusive no fiado. Ela **não reduz o resultado**:
 isso só acontece quando você lança o imposto pago em Despesas. Ficam fora da conta o adicional

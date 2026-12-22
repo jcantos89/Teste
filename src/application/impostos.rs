@@ -17,7 +17,7 @@ impl Aplicacao {
         Ok(codigo
             .as_deref()
             .and_then(RegimeTributario::de_codigo)
-            .unwrap_or(RegimeTributario::SimplesNacional))
+            .unwrap_or(RegimeTributario::PercentualUnico))
     }
 
     pub fn salvar_regime(&self, regime: RegimeTributario) -> Resultado<()> {
@@ -38,6 +38,22 @@ impl Aplicacao {
     pub fn impostos_do_mes(&self, data: NaiveDate) -> Resultado<EstimativaImpostos> {
         let faturamento = self.desempenho(primeiro_dia_do_mes(data), ultimo_dia_do_mes(data))?.faturamento();
         Ok(EstimativaImpostos::calcular(&self.tributos_do_mes(data)?, faturamento)?)
+    }
+
+    /// Troca o % do modo de percentual único. Com `so_daqui_em_diante`, os meses
+    /// anteriores ao atual continuam com o antigo.
+    pub fn salvar_percentual_unico(&mut self, novo: Percentual, so_daqui_em_diante: bool) -> Resultado<()> {
+        let mes = primeiro_dia_do_mes(self.hoje());
+        let atual = repositorio::listar(&self.conexao, RegimeTributario::PercentualUnico)?
+            .into_iter()
+            .find(|t| t.vigente_em(mes));
+        let Some(atual) = atual else { return invalido("Não há um percentual em vigor neste mês.") };
+        self.salvar_tributo(&TributoConfig {
+            aliquota: Some(novo),
+            vigencia_inicio: if so_daqui_em_diante { mes } else { atual.vigencia_inicio },
+            confirmado: true,
+            ..atual
+        })
     }
 
     /// Faturamento dos 12 meses anteriores ao mês de `data`, base da faixa do Simples.

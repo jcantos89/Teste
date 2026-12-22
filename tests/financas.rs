@@ -201,3 +201,24 @@ fn painel_reune_os_numeros_do_mes() {
     assert!(p.observacoes.iter().any(|o| o.texto.contains("R$ 50,00 a receber no fiado")));
     assert!(ambiente().app.painel(90).unwrap().vazio);
 }
+
+#[test]
+fn percentual_unico_corrige_tudo_ou_so_daqui_em_diante() {
+    let mut a = loja_com_vendas(); // R$ 100,00 vendidos no mês
+    let hoje = a.app.hoje();
+    let passado = somar_meses(hoje, -1, 1);
+    a.app.salvar_receita(&receita(passado, 100_000)).unwrap();
+    let p = Percentual::de_centesimos;
+    let totais = |app: &pizzaria_gestor::application::Aplicacao| {
+        [passado, hoje].map(|m| app.impostos_do_mes(m).unwrap().total)
+    };
+    assert_eq!(totais(&a.app), [reais(4_000), reais(400)]);
+    a.app.salvar_percentual_unico(p(650), false).unwrap();
+    assert_eq!(totais(&a.app), [reais(6_500), reais(650)]);
+    a.app.salvar_percentual_unico(p(800), true).unwrap();
+    assert_eq!(totais(&a.app), [reais(6_500), reais(800)]);
+    // Corrigir de novo no mesmo mês não cria outro período.
+    a.app.salvar_percentual_unico(p(900), true).unwrap();
+    assert_eq!((totais(&a.app), a.app.tributos().unwrap().len()), ([reais(6_500), reais(900)], 2));
+    recusado(a.app.salvar_percentual_unico(p(10_001), false), "entre 0% e 100%");
+}

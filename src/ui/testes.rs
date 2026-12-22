@@ -375,6 +375,7 @@ fn aliquota_do_simples_e_simulador() {
     let mut j = Janela::abrir();
     j.clicar("Impostos");
     j.clicar("Alíquotas");
+    j.clicar("Simples Nacional");
     j.clicar("Editar");
     j.digitar("Faturamento dos últimos 12 meses", "300000");
     j.clicar("Usar 5,32%");
@@ -459,4 +460,29 @@ fn restaurar_backup_troca_os_dados_e_esvazia_o_pedido() {
     j.atalho(Key::S);
     assert!(j.app().vendas(j.app().hoje(), j.app().hoje()).unwrap().is_empty());
     assert!(j.mostra("Adicione pelo menos um produto."));
+}
+
+#[test]
+fn percentual_de_imposto_digitado_vale_no_calculo() {
+    let mut j = com_pizzas();
+    j.clicar("Portuguesa (Grande)"); // R$ 60,00
+    j.atalho(Key::S);
+    j.clicar("Impostos");
+    j.clicar("Alíquotas");
+    j.digitar("Percentual sobre o faturamento", "abc");
+    j.clicar("Salvar percentual");
+    assert!(j.mostra("Digite um número válido"));
+    j.digitar("Percentual sobre o faturamento", "7,5");
+    assert!(j.mostra("R$ 75,00 de imposto"));
+    j.clicar("Salvar percentual");
+    let hoje = j.app().hoje();
+    assert_eq!(j.app().impostos_do_mes(hoje).unwrap().total, reais(450));
+    j.clicar("Estimativa do mês");
+    assert!(j.mostra("7,50%") && j.mostra("R$ 4,50") && !j.mostra("não confirmadas"));
+    j.clicar("Alíquotas");
+    j.digitar("Percentual sobre o faturamento", "10");
+    j.clicar("Mudar só a partir deste mês");
+    j.clicar("Salvar percentual");
+    assert_eq!(j.app().tributos().unwrap().len(), 2);
+    assert_eq!(j.app().impostos_do_mes(hoje).unwrap().total, reais(600));
 }

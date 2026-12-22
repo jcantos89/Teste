@@ -33,6 +33,8 @@ pub struct Tela {
     aba: Aba,
     formulario: Option<Formulario>,
     alvo: Campo,
+    percentual: Option<Campo>,
+    so_daqui_em_diante: bool,
 }
 
 struct Dados {
@@ -93,6 +95,8 @@ impl Formulario {
 impl Tela {
     pub fn recarregar(&mut self) {
         self.dados = None;
+        self.percentual = None;
+        self.so_daqui_em_diante = false;
     }
 
     fn carregar(c: &Contexto<'_>, mes: NaiveDate) -> Resultado<Dados> {
@@ -131,7 +135,9 @@ impl Tela {
             }
         };
         mudou |= self.mostrar_formulario(ui, c);
-        if !mudou {
+        if mudou {
+            self.recarregar();
+        } else {
             self.dados = Some(dados);
         }
     }
@@ -194,14 +200,32 @@ impl Tela {
     fn mostrar_aliquotas(&mut self, ui: &mut Ui, c: &mut Contexto<'_>, dados: &Dados) -> bool {
         let mut regime = dados.regime;
         ui.horizontal(|ui| {
-            ui.label("Regime tributário:");
+            ui.label("Como calcular:");
             for &opcao in RegimeTributario::TODOS {
                 ui.radio_value(&mut regime, opcao, opcao.rotulo());
             }
         });
-        ui.weak("Os valores iniciais são só um ponto de partida. Confirme cada um com seu contador.");
         ui.add_space(6.0);
+        if regime != dados.regime {
+            let resultado = c.app.salvar_regime(regime);
+            if c.avisos.conferir(resultado).is_some() {
+                c.avisos.sucesso(format!("Cálculo alterado para {}.", regime.rotulo()));
+            }
+            return true;
+        }
         let hoje = c.app.hoje();
+        if regime == RegimeTributario::PercentualUnico {
+            if self.mostrar_percentual_unico(ui, c, dados) {
+                return true;
+            }
+            // Com um percentual só, a tabela apenas repetiria o campo.
+            if dados.tributos.len() == 1 {
+                return false;
+            }
+        } else {
+            ui.weak("Os valores iniciais são só um ponto de partida. Confirme cada um com seu contador.");
+            ui.add_space(6.0);
+        }
         lista::tabela(
             ui,
             "aliquotas",
@@ -243,14 +267,41 @@ impl Tela {
                 });
             },
         );
-        if regime == dados.regime {
-            return false;
+        false
+    }
+
+    fn mostrar_percentual_unico(&mut self, ui: &mut Ui, c: &mut Contexto<'_>, dados: &Dados) -> bool {
+        let mes = data::primeiro_dia_do_mes(c.app.hoje());
+        let atual = dados.tributos.iter().find(|t| t.vigente_em(mes));
+        let aliquota = atual.and_then(|t| t.aliquota);
+        let campo =
+            self.percentual.get_or_insert_with(|| aliquota.map(Campo::percentual).unwrap_or_default());
+        let mut salvar = false;
+        cartao(ui, "Quanto você paga de imposto", |ui| {
+            ui.label("Informe quantos % do faturamento vão para impostos. Seu contador sabe esse número.");
+            ui.allocate_ui(vec2(260.0, 0.0), |ui| {
+                campo.mostrar(ui, "Percentual sobre o faturamento (%) *");
+            });
+            if let Ok(p) = campo.texto.parse::<Percentual>()
+                && let Ok(exemplo) = p.aplicar(Dinheiro::de_centavos(100_000))
+            {
+                ui.label(format!("A cada R$ 1.000,00 vendidos, {exemplo} de imposto."));
+            }
+            if let Some(antiga) = aliquota.filter(|_| atual.is_some_and(|t| t.vigencia_inicio < mes)) {
+                ui.checkbox(
+                    &mut self.so_daqui_em_diante,
+                    format!("Mudar só a partir deste mês (os anteriores continuam com {antiga})"),
+                );
+            }
+            salvar = botao::principal(ui, "Salvar percentual").clicked();
+        });
+        let Some(novo) = salvar.then(|| campo.ler(str::parse)).flatten() else { return false };
+        let resultado = c.app.salvar_percentual_unico(novo, self.so_daqui_em_diante);
+        let salvou = c.avisos.conferir(resultado).is_some();
+        if salvou {
+            c.avisos.sucesso("Percentual salvo.");
         }
-        let resultado = c.app.salvar_regime(regime);
-        if c.avisos.conferir(resultado).is_some() {
-            c.avisos.sucesso(format!("Regime alterado para {}.", regime.rotulo()));
-        }
-        true
+        salvou
     }
 
     fn mostrar_simulador(&mut self, ui: &mut Ui, dados: &Dados) {
@@ -320,7 +371,7 @@ impl Tela {
                         }
                     }
                 });
-            } else {
+            } else if f.original.regime != RegimeTributario::PercentualUnico {
                 ui.columns(2, |col| {
                     f.base.mostrar(&mut col[0], "Base de cálculo (% do faturamento) *");
                     f.reducao.mostrar(&mut col[1], "Redução da alíquota (%)");

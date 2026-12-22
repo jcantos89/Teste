@@ -7,6 +7,8 @@ use crate::erro::ErroNumero;
 
 enum_codigo! {
     RegimeTributario {
+        // Um só % sobre o faturamento, informado pelo usuário.
+        PercentualUnico => "percentual_unico", "Percentual único";
         Mei => "mei", "MEI";
         SimplesNacional => "simples_nacional", "Simples Nacional";
         LucroPresumido => "lucro_presumido", "Lucro Presumido";
@@ -15,6 +17,7 @@ enum_codigo! {
 
 enum_codigo! {
     CodigoTributo {
+        Unico => "UNICO", "Impostos";
         Das => "DAS", "DAS (guia única)";
         Iss => "ISS", "ISS";
         Icms => "ICMS", "ICMS";

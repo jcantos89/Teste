@@ -212,3 +212,49 @@ fn enums_do_codigo_e_do_banco_combinam() {
     confere!("tributo_config", "regime", imposto::RegimeTributario);
     confere!("tributo_config", "codigo", imposto::CodigoTributo);
 }
+
+/// Banco como a versão anterior do programa o deixava.
+fn banco_na_versao_3(ajuste: &str) -> (tempfile::TempDir, Pastas) {
+    let raiz = tempfile::tempdir().unwrap();
+    let c = Connection::open(raiz.path().join("pizzaria.db")).unwrap();
+    for sql in [
+        include_str!("../migrations/001_inicial.sql"),
+        include_str!("../migrations/002_dados_iniciais.sql"),
+        include_str!("../migrations/003_cadastros.sql"),
+        ajuste,
+        "PRAGMA user_version = 3;",
+    ] {
+        c.execute_batch(sql).unwrap();
+    }
+    let pastas = Pastas::em(raiz.path());
+    (raiz, pastas)
+}
+
+#[test]
+fn atualizar_o_banco_nao_muda_os_impostos_do_usuario() {
+    let vigente = |ajuste: &str| {
+        let (_raiz, pastas) = banco_na_versao_3(ajuste);
+        let app = Aplicacao::iniciar(&pastas).unwrap();
+        let t = app.tributos().unwrap();
+        (app.regime().unwrap().codigo(), t.len(), t[0].aliquota.map(|a| a.centesimos()), t[0].confirmado)
+    };
+    assert_eq!(
+        vigente(
+            "UPDATE tributo_config SET aliquota = 532, confirmado = 1 WHERE regime = 'simples_nacional';"
+        ),
+        ("percentual_unico", 1, Some(532), true)
+    );
+    // Quem já tem histórico ou outro regime fica como estava.
+    assert_eq!(
+        vigente(
+            "UPDATE tributo_config SET vigencia_fim = '2025-12-31' WHERE regime = 'simples_nacional';
+             INSERT INTO tributo_config (regime, codigo, aliquota, vigencia_inicio)
+                 VALUES ('simples_nacional', 'DAS', 600, '2026-01-01');"
+        ),
+        ("simples_nacional", 2, Some(400), false)
+    );
+    assert_eq!(
+        vigente("UPDATE configuracao SET valor = 'lucro_presumido' WHERE chave = 'regime_tributario';").0,
+        "lucro_presumido"
+    );
+}

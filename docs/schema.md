@@ -84,6 +84,7 @@ COFINS dão lugar a CBS e IBS sem alterar os meses anteriores.
 
 | Regime | Valores iniciais |
 |---|---|
+| Percentual único (padrão) | Um só % sobre o faturamento, começando em 4%, a confirmar |
 | MEI | DAS a informar (valor fixo) |
 | Simples Nacional | DAS 4,00%, 1ª faixa do Anexo I |
 | Lucro Presumido | PIS 0,65% e COFINS 3,00% até 31/12/2026; IRPJ 15% e CSLL 9%; ISS, ICMS, CBS e IBS a informar |
