@@ -2,9 +2,13 @@ mod clientes;
 mod configuracoes;
 mod despesas;
 mod estoque;
+mod financas;
 mod funcionarios;
+mod impostos;
 mod insumos;
 mod produtos;
+mod receitas;
+mod relatorios;
 mod vendas;
 
 use eframe::egui::Ui;
@@ -22,6 +26,8 @@ pub struct Contexto<'a> {
     pub app: &'a mut Aplicacao,
     pub avisos: &'a mut Avisos,
     pub tema: &'a mut Tema,
+    /// Nome mostrado no menu.
+    pub nome_estabelecimento: &'a mut String,
 }
 
 macro_rules! secoes {
@@ -69,6 +75,11 @@ pub struct Telas {
     clientes: clientes::Tela,
     funcionarios: funcionarios::Tela,
     despesas: despesas::Tela,
+    receitas: receitas::Tela,
+    financas: financas::Tela,
+    impostos: impostos::Tela,
+    relatorios: relatorios::Tela,
+    configuracoes: configuracoes::Tela,
 }
 
 impl Telas {
@@ -80,24 +91,30 @@ impl Telas {
         self.clientes.recarregar();
         self.funcionarios.recarregar();
         self.despesas.recarregar();
+        self.receitas.recarregar();
+        self.financas.recarregar();
+        self.impostos.recarregar();
+        self.configuracoes.recarregar();
     }
 
     pub fn mostrar(&mut self, secao: Secao, ui: &mut Ui, c: &mut Contexto<'_>) {
-        let etapa = match secao {
-            Secao::Vendas => return self.vendas.mostrar(ui, c),
-            Secao::Estoque => return self.estoque.mostrar(ui, c),
-            Secao::Insumos => return self.insumos.mostrar(ui, c),
-            Secao::Produtos => return self.produtos.mostrar(ui, c),
-            Secao::Clientes => return self.clientes.mostrar(ui, c),
-            Secao::Funcionarios => return self.funcionarios.mostrar(ui, c),
-            Secao::Despesas => return self.despesas.mostrar(ui, c),
-            Secao::Configuracoes => return configuracoes::mostrar(ui, c),
-            Secao::Receitas | Secao::Financas | Secao::Impostos | Secao::Relatorios => 4,
-            Secao::Dashboard => 5,
-        };
-        cartao(ui, "Em construção", |ui| {
-            ui.label(format!("Esta tela será entregue na Etapa {etapa} do projeto."));
-        });
+        match secao {
+            Secao::Dashboard => cartao(ui, "Em construção", |ui| {
+                ui.label("Esta tela será entregue na Etapa 5 do projeto.");
+            }),
+            Secao::Vendas => self.vendas.mostrar(ui, c),
+            Secao::Estoque => self.estoque.mostrar(ui, c),
+            Secao::Insumos => self.insumos.mostrar(ui, c),
+            Secao::Produtos => self.produtos.mostrar(ui, c),
+            Secao::Clientes => self.clientes.mostrar(ui, c),
+            Secao::Funcionarios => self.funcionarios.mostrar(ui, c),
+            Secao::Despesas => self.despesas.mostrar(ui, c),
+            Secao::Receitas => self.receitas.mostrar(ui, c),
+            Secao::Financas => self.financas.mostrar(ui, c),
+            Secao::Impostos => self.impostos.mostrar(ui, c),
+            Secao::Relatorios => self.relatorios.mostrar(ui, c),
+            Secao::Configuracoes => self.configuracoes.mostrar(ui, c),
+        }
     }
 }
 
@@ -112,4 +129,9 @@ fn excluir_cadastro(c: &mut Contexto<'_>, tipo: Cadastro, id: Id) {
         }
         None => {}
     }
+}
+
+/// Nome do item, ou vazio se ele não existe.
+fn nome_na_lista(itens: &[(Id, String)], id: Id) -> &str {
+    itens.iter().find(|(x, _)| *x == id).map_or("", |(_, nome)| nome)
 }

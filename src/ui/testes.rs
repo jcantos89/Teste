@@ -352,3 +352,65 @@ fn contagem_de_estoque_aparece_no_extrato() {
     j.clicar("Ver entradas e saídas");
     assert!(j.mostra("-0,5 kg") && j.mostra("Contagem de estoque"));
 }
+
+#[test]
+fn receita_manual_aparece_nas_financas() {
+    let mut j = Janela::abrir();
+    j.clicar("Receitas");
+    j.atalho(Key::N);
+    j.digitar("Descrição", "Festa da escola");
+    j.digitar("Valor", "1500");
+    j.atalho(Key::S);
+    assert!(j.mostra("Festa da escola") && j.mostra("R$ 1.500,00"));
+    j.clicar("Finanças");
+    assert!(j.mostra("Eventos") && j.mostra("100,00%"));
+    for aba in ["Dia a dia", "Mês a mês", "Mês anterior"] {
+        j.clicar(aba);
+    }
+    assert!(!j.mostra("Não foi possível"));
+}
+
+#[test]
+fn aliquota_do_simples_e_simulador() {
+    let mut j = Janela::abrir();
+    j.clicar("Impostos");
+    j.clicar("Alíquotas");
+    j.clicar("Editar");
+    j.digitar("Faturamento dos últimos 12 meses", "300000");
+    j.clicar("Usar 5,32%");
+    j.clicar("Confirmei com meu contador");
+    j.clicar("Salvar");
+    let das = j.app().tributos().unwrap().remove(0);
+    assert_eq!((das.aliquota.unwrap().centesimos(), das.confirmado), (532, true));
+    j.clicar("Simulador");
+    j.digitar("Valor do imposto", "532");
+    assert!(j.mostra("R$ 10.000,00"));
+    assert!(j.mostra("Registre vendas"));
+
+    j.clicar("Alíquotas");
+    j.clicar("Lucro Presumido");
+    j.clicar("Estimativa do mês");
+    assert!(j.mostra("O total está incompleto"));
+}
+
+#[test]
+fn nome_do_estabelecimento_muda_no_menu() {
+    let mut j = Janela::abrir();
+    j.clicar("Configurações");
+    j.digitar("Nome do estabelecimento", "Forno da Vila");
+    j.digitar("CNPJ", "11222333000182");
+    j.clicar("Salvar dados");
+    assert!(j.mostra("CNPJ não é válido"));
+    j.digitar("CNPJ", "11222333000181");
+    j.clicar("Salvar dados");
+    assert!(j.mostra("Forno da Vila"));
+    assert_eq!(j.app().cnpj().unwrap(), "11.222.333/0001-81");
+}
+
+#[test]
+fn clientes_por_ordem_de_gasto() {
+    let mut j = Janela::abrir();
+    j.clicar("Clientes");
+    j.escolher("Ordenar por", "Maior ticket médio");
+    assert!(!j.mostra("Não foi possível"));
+}

@@ -64,6 +64,12 @@ impl Sum for Dinheiro {
     }
 }
 
+impl std::ops::AddAssign for Dinheiro {
+    fn add_assign(&mut self, outro: Self) {
+        *self = *self + outro;
+    }
+}
+
 impl fmt::Display for Dinheiro {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let texto = numero::escrever(self.0, 2);

@@ -29,6 +29,11 @@ pub struct Insumo {
 }
 
 impl Insumo {
+    /// Saldo negativo é falta de contagem, não dinheiro a menos na prateleira.
+    pub fn valor_em_estoque(&self) -> Dinheiro {
+        self.custo_medio.total(self.estoque_atual.max(Quantidade::ZERO)).unwrap_or_default()
+    }
+
     /// Regra do alerta visual: estoque atual menor ou igual ao mínimo.
     pub fn estoque_baixo(&self) -> bool {
         self.estoque_atual <= self.estoque_minimo

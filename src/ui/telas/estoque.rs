@@ -64,11 +64,6 @@ fn quantidade(i: &Insumo, q: Quantidade) -> String {
     format!("{} {}", q.escrever(i.fator_conversao), i.unidade.codigo())
 }
 
-fn valor(i: &Insumo) -> Dinheiro {
-    // Saldo negativo é falta de contagem, não dinheiro a menos na prateleira.
-    i.custo_medio.total(i.estoque_atual.max(Quantidade::ZERO)).unwrap_or_default()
-}
-
 impl Tela {
     pub fn recarregar(&mut self) {
         self.dados = None;
@@ -109,7 +104,7 @@ impl Tela {
             lista::busca(ui, &mut self.busca, "Buscar por nome");
             ui.checkbox(&mut self.so_baixo, "Só estoque baixo");
         });
-        let total: Dinheiro = dados.insumos.iter().filter(|i| i.ativo).map(valor).sum();
+        let total: Dinheiro = dados.insumos.iter().filter(|i| i.ativo).map(Insumo::valor_em_estoque).sum();
         ui.horizontal(|ui| {
             ui.label("Valor em estoque:");
             ui.strong(total.to_string());
@@ -143,7 +138,7 @@ impl Tela {
                 lista::texto(linha, &i.nome);
                 lista::texto(linha, quantidade(i, i.estoque_atual));
                 lista::texto(linha, quantidade(i, i.estoque_minimo));
-                lista::texto(linha, valor(i).to_string());
+                lista::texto(linha, i.valor_em_estoque().to_string());
                 linha.col(|ui| {
                     let (texto, alerta) = if i.estoque_atual < Quantidade::ZERO {
                         ("Conferir", true)

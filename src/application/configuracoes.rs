@@ -1,12 +1,15 @@
 use super::Aplicacao;
+use super::cadastros::exigir_nome;
 use crate::domain::EnumCodigo;
+use crate::domain::cnpj;
 use crate::domain::configuracao::Tema;
 use crate::domain::venda::RegraMeioAMeio;
-use crate::erro::Resultado;
+use crate::erro::{Resultado, invalido};
 use crate::infrastructure::repositorios::configuracao as repositorio;
 
 const REGRA_MEIO_A_MEIO: &str = "regra_meio_a_meio";
 const TEMA: &str = "tema";
+const CNPJ: &str = "cnpj";
 const NOME_ESTABELECIMENTO: &str = "nome_estabelecimento";
 
 impl Aplicacao {
@@ -30,5 +33,22 @@ impl Aplicacao {
 
     pub fn nome_estabelecimento(&self) -> Resultado<String> {
         Ok(repositorio::ler(&self.conexao, NOME_ESTABELECIMENTO)?.unwrap_or_default())
+    }
+
+    /// Vazio enquanto não informado.
+    pub fn cnpj(&self) -> Resultado<String> {
+        Ok(repositorio::ler(&self.conexao, CNPJ)?.unwrap_or_default())
+    }
+
+    pub fn salvar_estabelecimento(&mut self, nome: &str, numero: &str) -> Resultado<()> {
+        let nome = exigir_nome(nome)?;
+        if !numero.trim().is_empty() && !cnpj::valido(numero) {
+            return invalido("Este CNPJ não é válido. Confira os números.");
+        }
+        let tx = self.conexao.transaction()?;
+        repositorio::gravar(&tx, NOME_ESTABELECIMENTO, &nome)?;
+        repositorio::gravar(&tx, CNPJ, &cnpj::formatar(numero))?;
+        tx.commit()?;
+        Ok(())
     }
 }

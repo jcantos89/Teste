@@ -3,7 +3,7 @@ use eframe::egui::Ui;
 use egui_extras::Column;
 use egui_phosphor::regular as icones;
 
-use super::Contexto;
+use super::{Contexto, nome_na_lista};
 use crate::application::cadastros::Lista;
 use crate::domain::data;
 use crate::domain::despesa::{Despesa, DespesaRecorrente, Frequencia};
@@ -13,6 +13,7 @@ use crate::domain::{Id, NOVO};
 use crate::erro::Resultado;
 use crate::ui::componentes::campo::Campo;
 use crate::ui::componentes::janela::{Acao, confirmar, formulario};
+use crate::ui::componentes::periodo::navegar_mes;
 use crate::ui::componentes::seletor::SeletorComCriacao;
 use crate::ui::componentes::{botao, lista};
 
@@ -146,12 +147,9 @@ impl Tela {
                 abrir = Some(Janela::Despesa(Formulario::novo(hoje, categoria)));
             }
             lista::busca(ui, &mut self.busca, "Buscar por descrição");
-            if botao::icone(ui, icones::CARET_LEFT, "Mês anterior") {
-                novo_mes = Some(data::somar_meses(mes, -1, 1));
-            }
-            ui.strong(data::mes_por_extenso(mes));
-            if botao::icone(ui, icones::CARET_RIGHT, "Próximo mês") {
-                novo_mes = Some(data::somar_meses(mes, 1, 1));
+            let mut escolhido = mes;
+            if navegar_mes(ui, &mut escolhido) {
+                novo_mes = Some(escolhido);
             }
         });
         let soma = |pagas: bool| -> Dinheiro {
@@ -185,7 +183,7 @@ impl Tela {
                 let d = visiveis[i];
                 lista::texto(linha, data::escrever(d.vencimento));
                 lista::texto(linha, &d.descricao);
-                lista::texto(linha, nome_categoria(&dados.categorias, d.categoria_id));
+                lista::texto(linha, nome_na_lista(&dados.categorias, d.categoria_id));
                 lista::texto(linha, d.valor.to_string());
                 linha.col(|ui| match d.pago_em {
                     Some(dia) => lista::etiqueta(ui, &format!("Paga em {}", dia.format("%d/%m")), false),
@@ -250,7 +248,7 @@ impl Tela {
             |linha, i| {
                 let r = &dados.recorrentes[i];
                 lista::texto(linha, &r.descricao);
-                lista::texto(linha, nome_categoria(&dados.categorias, r.categoria_id));
+                lista::texto(linha, nome_na_lista(&dados.categorias, r.categoria_id));
                 lista::texto(linha, r.valor.to_string());
                 lista::texto(linha, r.frequencia.rotulo());
                 lista::texto(
@@ -421,8 +419,4 @@ impl Tela {
             self.aberta = Some(janela);
         }
     }
-}
-
-fn nome_categoria(categorias: &[(Id, String)], id: Id) -> &str {
-    categorias.iter().find(|(c, _)| *c == id).map_or("", |(_, nome)| nome)
 }

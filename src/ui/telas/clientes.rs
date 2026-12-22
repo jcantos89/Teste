@@ -1,10 +1,9 @@
 use std::collections::HashMap;
 
-use eframe::egui::Ui;
+use eframe::egui::{ComboBox, Ui};
 use egui_extras::Column;
 use egui_phosphor::regular as icones;
 
-use super::vendas::itens_em_texto;
 use super::{Contexto, excluir_cadastro};
 use crate::application::cadastros::{Cadastro, Lista};
 use crate::domain::cliente::{Cliente, Tag};
@@ -16,11 +15,34 @@ use crate::ui::componentes::campo::Campo;
 use crate::ui::componentes::janela::{Acao, confirmar, consulta, formulario};
 use crate::ui::componentes::{botao, lista};
 
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum Ordem {
+    #[default]
+    Nome,
+    Pedidos,
+    Gasto,
+    Ticket,
+}
+
+impl Ordem {
+    const TODAS: &'static [Self] = &[Self::Nome, Self::Pedidos, Self::Gasto, Self::Ticket];
+
+    fn rotulo(self) -> &'static str {
+        match self {
+            Self::Nome => "Nome",
+            Self::Pedidos => "Mais pedidos",
+            Self::Gasto => "Maior gasto",
+            Self::Ticket => "Maior ticket médio",
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Tela {
     dados: Option<Dados>,
     busca: String,
     inativos: bool,
+    ordem: Ordem,
     formulario: Option<Formulario>,
     excluir: Option<(Id, String)>,
     pedidos: Option<(Cliente, Vec<Venda>)>,
@@ -126,14 +148,36 @@ impl Tela {
             }
             lista::busca(ui, &mut self.busca, "Buscar por nome ou telefone");
             ui.checkbox(&mut self.inativos, "Mostrar inativos");
+            let titulo = ui.label("Ordenar por:");
+            ComboBox::from_id_salt("ordem")
+                .selected_text(self.ordem.rotulo())
+                .show_ui(ui, |ui| {
+                    for &ordem in Ordem::TODAS {
+                        ui.selectable_value(&mut self.ordem, ordem, ordem.rotulo());
+                    }
+                })
+                .response
+                .labelled_by(titulo.id);
         });
         ui.add_space(6.0);
 
-        let visiveis: Vec<&Cliente> = dados
+        let mut visiveis: Vec<&Cliente> = dados
             .clientes
             .iter()
             .filter(|x| (x.ativo || self.inativos) && combina(&self.busca, &x.nome, &x.telefone))
             .collect();
+        let historico = |x: &Cliente| dados.historico.get(&x.id).copied().unwrap_or_default();
+        match self.ordem {
+            Ordem::Nome => {}
+            Ordem::Pedidos => visiveis.sort_by_key(|x| std::cmp::Reverse(historico(x).pedidos)),
+            Ordem::Gasto => visiveis.sort_by_key(|x| std::cmp::Reverse(historico(x).total)),
+            Ordem::Ticket => visiveis.sort_by_key(|x| std::cmp::Reverse(historico(x).ticket_medio())),
+        }
+        let titulo_do_valor = match self.ordem {
+            Ordem::Pedidos => "Pedidos",
+            Ordem::Ticket => "Ticket médio",
+            Ordem::Nome | Ordem::Gasto => "Total gasto",
+        };
         let vazio = if dados.clientes.is_empty() {
             "Nenhum cliente ainda. Clique em \"Novo cliente\" para começar."
         } else {
@@ -150,7 +194,7 @@ impl Tela {
                 ("Bairro", Column::initial(110.0).clip(true)),
                 ("Aniversário", Column::exact(95.0)),
                 ("Tags", Column::initial(105.0).clip(true)),
-                ("Total gasto", Column::exact(105.0)),
+                (titulo_do_valor, Column::exact(105.0)),
                 ("", Column::exact(125.0)),
             ],
             visiveis.len(),
@@ -163,8 +207,14 @@ impl Tela {
                 lista::texto(linha, x.aniversario.map(data::escrever_aniversario).unwrap_or_default());
                 let tags: Vec<&str> = x.tags.iter().map(|t| t.nome.as_str()).collect();
                 lista::texto(linha, tags.join(", "));
-                let historico = dados.historico.get(&x.id).copied().unwrap_or_default();
-                lista::texto(linha, historico.total.to_string());
+                lista::texto(
+                    linha,
+                    match self.ordem {
+                        Ordem::Pedidos => historico(x).pedidos.to_string(),
+                        Ordem::Ticket => historico(x).ticket_medio().to_string(),
+                        Ordem::Nome | Ordem::Gasto => historico(x).total.to_string(),
+                    },
+                );
                 linha.col(|ui| {
                     if !x.ativo {
                         if ui.button("Reativar").clicked() {
@@ -241,7 +291,7 @@ impl Tela {
             for v in vendas {
                 let valor = if v.cancelada() { "Cancelada".to_owned() } else { v.total.to_string() };
                 ui.strong(format!("{}  •  {valor}", data::escrever(v.data_hora.date())));
-                ui.label(itens_em_texto(v));
+                ui.label(v.itens_em_texto());
             }
         }) {
             self.pedidos = None;

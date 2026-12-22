@@ -7,6 +7,7 @@ use crate::domain::despesa::Frequencia;
 use crate::domain::dinheiro::Dinheiro;
 use crate::domain::estoque::TipoMovimento;
 use crate::domain::funcionario::Vinculo;
+use crate::domain::imposto::{CodigoTributo, RegimeTributario};
 use crate::domain::insumo::FormaPagamentoCompra;
 use crate::domain::percentual::Percentual;
 use crate::domain::produto::TipoProduto;
@@ -58,5 +59,7 @@ codigos!(
     TipoProduto,
     UnidadeExibicao,
     Canal,
-    FormaPagamento
+    FormaPagamento,
+    RegimeTributario,
+    CodigoTributo
 );

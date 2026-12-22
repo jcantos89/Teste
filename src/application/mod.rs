@@ -5,9 +5,12 @@ mod clientes;
 mod configuracoes;
 mod despesas;
 mod estoque;
+mod financas;
 mod funcionarios;
+mod impostos;
 mod insumos;
 pub mod produtos;
+pub mod relatorios;
 pub mod vendas;
 
 use std::path::{Path, PathBuf};

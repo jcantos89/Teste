@@ -33,6 +33,7 @@ impl Cadastro {
 pub enum Lista {
     CategoriaInsumo,
     CategoriaDespesa,
+    CategoriaReceita,
     Tag,
 }
 
@@ -41,6 +42,7 @@ impl Lista {
         match self {
             Self::CategoriaInsumo => "categoria_insumo",
             Self::CategoriaDespesa => "categoria_despesa",
+            Self::CategoriaReceita => "categoria_receita",
             Self::Tag => "tag",
         }
     }

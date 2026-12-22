@@ -3,8 +3,9 @@
 CRM e gestão financeira para pizzaria e esfiharia. Roda inteiramente no seu
 computador, sem internet, e guarda tudo em um único arquivo.
 
-**Situação:** Etapa 3 de 6. Prontos: vendas, estoque, insumos, compras, fornecedores, produtos com ficha
-técnica, clientes, funcionários e despesas. As demais telas chegam nas próximas etapas.
+**Situação:** Etapa 4 de 6. Prontos: vendas, estoque, insumos, produtos com ficha técnica,
+clientes, funcionários, despesas, receitas, finanças, impostos e relatórios. Faltam o dashboard
+com gráficos (Etapa 5), o backup e os dados de demonstração (Etapa 6).
 
 ## Compilar e executar
 
@@ -119,9 +120,29 @@ volta, guardando antes uma cópia do atual.
 
 ## Impostos e CBS
 
-O banco já guarda alíquotas por regime e período; a tela de edição chega na Etapa 4.
-Os valores iniciais são **pontos de partida, não orientação fiscal**, e ficam marcados
-como não confirmados. Veja [docs/schema.md](docs/schema.md#impostos).
+Tudo fica na tela **Impostos**, na aba **Alíquotas**:
+
+1. Escolha o regime: MEI, Simples Nacional ou Lucro Presumido.
+2. Edite cada tributo. No Simples, o programa calcula a alíquota efetiva do Anexo I a partir
+   do faturamento dos últimos 12 meses. No MEI, informe o valor fixo da guia.
+3. Confirme os números com seu contador e marque "Confirmei com meu contador".
+
+A **CBS** e o **IBS** têm alíquota, base de cálculo e redução próprias e, no Lucro Presumido,
+substituem PIS e COFINS a partir de 01/01/2027. A alíquota começa vazia, como "A informar", e
+o total avisa que está incompleto até você preenchê-la.
+
+Quando uma alíquota mudar, edite o tributo e informe o mês em "Vale a partir de". Os meses
+anteriores continuam com a antiga. Já a troca de **regime** vale para todos os meses mostrados.
+
+A estimativa usa tudo o que foi vendido no mês, inclusive no fiado. Ela **não reduz o resultado**:
+isso só acontece quando você lança o imposto pago em Despesas. Ficam fora da conta o adicional
+de IRPJ, a substituição tributária e os créditos de CBS e IBS. O programa não substitui o contador.
+
+## Relatórios
+
+- **PDF do mês**: resultado, vendas, categorias e impostos estimados.
+- **CSV** de vendas, despesas, insumos e clientes, no formato do Excel em português (separado por
+  ponto e vírgula e com acentos).
 
 ## Arquitetura
 

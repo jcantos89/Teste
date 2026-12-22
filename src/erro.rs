@@ -53,7 +53,7 @@ pub enum ErroApp {
     #[error("Não foi possível localizar a pasta de dados do seu usuário neste computador.")]
     PastaDoUsuarioNaoEncontrada,
 
-    #[error("Não foi possível acessar \"{}\". Verifique se a pasta existe e se você tem permissão.", caminho.display())]
+    #[error("Não foi possível acessar \"{}\". Verifique se a pasta existe, se você tem permissão e se o arquivo não está aberto em outro programa.", caminho.display())]
     Arquivo { caminho: PathBuf, source: std::io::Error },
 
     #[error("O arquivo de configuração \"{}\" tem um erro de escrita. Corrija-o ou apague-o para voltar ao padrão.\n\nDetalhe: {detalhe}", caminho.display())]

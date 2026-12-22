@@ -28,6 +28,7 @@ macro_rules! enum_codigo {
         }
     };
 }
+pub(crate) use enum_codigo;
 
 pub trait EnumCodigo: Sized {
     fn de_codigo(codigo: &str) -> Option<Self>;
@@ -40,11 +41,13 @@ pub type Id = i64;
 pub const NOVO: Id = 0;
 
 pub mod cliente;
+pub mod cnpj;
 pub mod configuracao;
 pub mod data;
 pub mod despesa;
 pub mod dinheiro;
 pub mod estoque;
+pub mod financeiro;
 pub mod funcionario;
 pub mod imposto;
 pub mod insumo;

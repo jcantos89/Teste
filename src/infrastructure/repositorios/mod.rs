@@ -5,11 +5,14 @@ pub mod cliente;
 pub mod compra;
 pub mod configuracao;
 pub mod despesa;
+pub mod fluxo;
 pub mod funcionario;
 pub mod insumo;
 pub mod log;
 pub mod movimento;
 pub mod produto;
+pub mod receita;
+pub mod tributo;
 pub mod venda;
 
 use rusqlite::{Connection, Params, Row};

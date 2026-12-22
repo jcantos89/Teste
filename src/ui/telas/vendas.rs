@@ -600,12 +600,6 @@ fn nome_do_cliente(dados: &Dados, id: Option<Id>) -> String {
     dados.clientes.iter().find(|x| Some(x.id) == id).map(|x| x.nome.clone()).unwrap_or_default()
 }
 
-pub(super) fn itens_em_texto(venda: &Venda) -> String {
-    let itens: Vec<String> =
-        venda.itens.iter().map(|i| format!("{}× {}", i.quantidade.escrever(1), i.descricao)).collect();
-    itens.join("; ")
-}
-
 fn tabela_de_vendas(
     ui: &mut Ui,
     vendas: &[Venda],
@@ -631,7 +625,7 @@ fn tabela_de_vendas(
             let v = &vendas[i];
             lista::texto(linha, v.id.to_string());
             lista::texto(linha, v.data_hora.format("%d/%m %H:%M").to_string());
-            lista::texto(linha, itens_em_texto(v));
+            lista::texto(linha, v.itens_em_texto());
             lista::texto(linha, cliente(v.cliente_id));
             lista::texto(linha, v.canal.rotulo());
             lista::texto(linha, v.forma_pagamento.rotulo());

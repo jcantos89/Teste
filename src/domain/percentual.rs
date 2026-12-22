@@ -21,6 +21,11 @@ impl Percentual {
         self.0
     }
 
+    /// Quanto `parte` representa de `total`; `None` se o total não for positivo.
+    pub fn razao(parte: Dinheiro, total: Dinheiro) -> Option<Self> {
+        numero::multiplicar_dividir(parte.centavos(), 10_000, total.centavos()).map(Self)
+    }
+
     /// Parte de `valor` correspondente a este percentual.
     pub fn aplicar(self, valor: Dinheiro) -> Result<Dinheiro, ErroNumero> {
         numero::multiplicar_dividir(valor.centavos(), self.0, 10_000)

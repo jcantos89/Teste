@@ -82,6 +82,13 @@ pub struct RecebimentoFiado {
 }
 
 impl Venda {
+    /// "1× Pizza (Grande); 2× Refrigerante".
+    pub fn itens_em_texto(&self) -> String {
+        let itens: Vec<String> =
+            self.itens.iter().map(|i| format!("{}× {}", i.quantidade.escrever(1), i.descricao)).collect();
+        itens.join("; ")
+    }
+
     pub fn cancelada(&self) -> bool {
         matches!(self.status, StatusVenda::Cancelada { .. })
     }

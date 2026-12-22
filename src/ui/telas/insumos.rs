@@ -5,7 +5,7 @@ use eframe::egui::Ui;
 use egui_extras::Column;
 use egui_phosphor::regular as icones;
 
-use super::{Contexto, excluir_cadastro};
+use super::{Contexto, excluir_cadastro, nome_na_lista};
 use crate::application::cadastros::{Cadastro, Lista};
 use crate::domain::data;
 use crate::domain::dinheiro::Dinheiro;
@@ -311,7 +311,7 @@ impl Tela {
                 let i = visiveis[indice];
                 let un = i.unidade.codigo();
                 lista::texto(linha, &i.nome);
-                lista::texto(linha, nome(&dados.categorias, i.categoria_id));
+                lista::texto(linha, nome_na_lista(&dados.categorias, i.categoria_id));
                 lista::texto(linha, format!("{}/{un}", preco(i)));
                 let ultima = i.custo_ultima_compra.preco_por(i.fator_conversao).unwrap_or_default();
                 lista::texto(linha, format!("{ultima}/{un}"));
@@ -752,8 +752,4 @@ fn seletor_fornecedor(ui: &mut Ui, valor: &mut Option<Id>, dados: &Dados) {
 
 fn preco(i: &Insumo) -> Dinheiro {
     i.custo_medio.preco_por(i.fator_conversao).unwrap_or_default()
-}
-
-fn nome(categorias: &[(Id, String)], id: Id) -> &str {
-    categorias.iter().find(|(c, _)| *c == id).map_or("", |(_, nome)| nome)
 }

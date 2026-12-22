@@ -1,6 +1,8 @@
 use chrono::{Days, NaiveDate};
 use eframe::egui::{Align, Layout, Ui, vec2};
+use egui_phosphor::regular as icones;
 
+use super::botao;
 use super::campo::Campo;
 use crate::domain::data;
 
@@ -54,4 +56,17 @@ impl Periodo {
         ui.add_space(4.0);
         self.valor != antes
     }
+}
+
+/// Navegação de mês em mês; verdadeiro quando mudou.
+pub fn navegar_mes(ui: &mut Ui, mes: &mut NaiveDate) -> bool {
+    let antes = *mes;
+    if botao::icone(ui, icones::CARET_LEFT, "Mês anterior") {
+        *mes = data::somar_meses(*mes, -1, 1);
+    }
+    ui.strong(data::mes_por_extenso(*mes));
+    if botao::icone(ui, icones::CARET_RIGHT, "Próximo mês") {
+        *mes = data::somar_meses(*mes, 1, 1);
+    }
+    *mes != antes
 }

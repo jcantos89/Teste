@@ -72,8 +72,12 @@ impl App {
         egui::CentralPanel::default().frame(egui::Frame::new().fill(fundo).inner_margin(24)).show(ui, |ui| {
             ui.heading(self.secao.titulo());
             ui.add_space(10.0);
-            let mut contexto =
-                Contexto { app: &mut self.aplicacao, avisos: &mut self.avisos, tema: &mut self.tema };
+            let mut contexto = Contexto {
+                app: &mut self.aplicacao,
+                avisos: &mut self.avisos,
+                tema: &mut self.tema,
+                nome_estabelecimento: &mut self.nome_estabelecimento,
+            };
             self.telas.mostrar(self.secao, ui, &mut contexto);
         });
 
