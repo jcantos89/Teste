@@ -10,7 +10,7 @@ use pizzaria_gestor::application::vendas::{ItemPedido, Pedido};
 use pizzaria_gestor::domain::dinheiro::Dinheiro;
 use pizzaria_gestor::domain::estoque::{LancamentoManual, TipoMovimento};
 use pizzaria_gestor::domain::insumo::Insumo;
-use pizzaria_gestor::domain::produto::{Componente, Produto};
+use pizzaria_gestor::domain::produto::{Componente, Produto, TipoProduto};
 use pizzaria_gestor::domain::quantidade::Quantidade;
 use pizzaria_gestor::domain::venda::{Canal, FormaPagamento, RecebimentoFiado, RegraMeioAMeio, ResumoVendas};
 use pizzaria_gestor::domain::{Id, NOVO};
@@ -224,4 +224,47 @@ fn lancamentos_manuais_e_extrato_com_saldo() {
     assert_eq!(extrato[1].movimento.motivo, "Estragou");
     let ontem = hoje - Days::new(1);
     assert!(a.app.extrato_do_estoque(None, ontem, ontem).unwrap().is_empty());
+}
+
+#[test]
+fn comanda_traz_sabores_combos_e_endereco_so_na_entrega() {
+    let Ambiente { mut app, _raiz, .. } = ambiente();
+    let queijo = app.salvar_insumo(&insumo("Muçarela", 4000, kg(10))).unwrap();
+    let ficha = || vec![(Componente::Insumo(queijo), 100)];
+    let a = app.salvar_produto(&produto("Calabresa", ficha())).unwrap();
+    let b = app.salvar_produto(&produto("Portuguesa", ficha())).unwrap();
+    let mut combo = produto("Combo", vec![(Componente::Produto(a), 2)]);
+    let categorias = app.categorias_produto().unwrap();
+    combo.categoria_id = categorias.iter().find(|c| c.tipo == TipoProduto::Combo).unwrap().id;
+    let combo = app.salvar_produto(&combo).unwrap();
+    let mut ana = cliente("Ana", "11911111111");
+    ana.endereco = "Rua A, 1".into();
+    let ana = app.salvar_cliente(&ana).unwrap();
+    let item = |sabores: Vec<i64>, unidades| ItemPedido { sabores, unidades, brinde: false };
+    let mut pedido = Pedido {
+        data_hora: None,
+        canal: Canal::Delivery,
+        cliente_id: Some(ana),
+        forma_pagamento: FormaPagamento::Pix,
+        desconto: Dinheiro::ZERO,
+        taxa_entrega: Dinheiro::ZERO,
+        itens: vec![item(vec![a], 1), item(vec![a, b], 2), item(vec![combo], 3)],
+    };
+    let id = app.registrar_venda(&pedido).unwrap().id;
+    let c = app.comanda(id).unwrap();
+    let itens: Vec<_> =
+        c.itens.iter().map(|i| (i.quantidade.as_str(), i.nome.as_str(), i.detalhes.join(", "))).collect();
+    assert_eq!(
+        itens,
+        [
+            ("1", "Pizza inteira", "Calabresa".to_owned()),
+            ("2", "Pizza meio a meio", "1/2 Calabresa, 1/2 Portuguesa".to_owned()),
+            ("3", "Combo", "6x Calabresa".to_owned()),
+        ]
+    );
+    assert_eq!((c.unidades.as_str(), c.cliente.as_str(), c.endereco.as_str()), ("6", "Ana", "Rua A, 1"));
+    pedido.canal = Canal::Balcao;
+    let id = app.registrar_venda(&pedido).unwrap().id;
+    assert_eq!(app.comanda(id).unwrap().endereco, "");
+    recusado(app.comanda(999), "não existe");
 }

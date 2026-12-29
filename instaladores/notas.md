@@ -3,6 +3,7 @@ Versão 0.2.0 do Pizzaria Gestor.
 ## O que mudou
 
 - **Escolha ao abrir:** Gestão total, com todas as telas, ou Ponto de venda, só com as vendas em tela cheia.
+- **Comanda da cozinha:** ao finalizar a venda, sai na impressora térmica (80 ou 58 mm) o pedido com quantidades e sabores e, na entrega, o endereço em letra grande. Escolha a impressora na primeira venda ou em Configurações.
 - **Exportar e importar dados:** leve tudo para outro computador em um único arquivo. Antes de trocar, o programa compara os dois.
 
 ## Qual arquivo baixar

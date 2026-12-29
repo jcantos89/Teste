@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use chrono::NaiveDate;
 use eframe::egui::text::LayoutJob;
 use eframe::egui::{self, Align, Color32, FontId, Layout, RichText, ScrollArea, TextFormat, ViewportCommand};
@@ -226,6 +228,13 @@ impl App {
 
     pub(super) fn desenhar(&mut self, ui: &mut egui::Ui) {
         self.backup_do_dia();
+        for resultado in self.aplicacao.impressoes_terminadas() {
+            self.avisos.conferir(resultado);
+        }
+        if self.aplicacao.imprimindo() {
+            // Para mostrar uma falha da impressora mesmo sem o usuário mexer no mouse.
+            ui.ctx().request_repaint_after(Duration::from_millis(250));
+        }
         match self.modo {
             None => self.inicio(ui),
             Some(Modo::Gestao) => self.gestao(ui),
@@ -265,6 +274,7 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self) {
+        self.aplicacao.esperar_impressoes();
         // Sem janela para avisar; se falhou, a próxima abertura tenta de novo e mostra o motivo.
         if let Err(erro) = self.aplicacao.backup_ao_fechar() {
             eprintln!("{erro}");

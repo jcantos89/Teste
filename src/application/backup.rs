@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use chrono::NaiveDate;
 
-use super::Aplicacao;
+use super::{Aplicacao, comandas};
 use crate::config::criar_pasta;
 use crate::domain::backup::{
     ResumoDosDados, data_do_automatico, excedentes, nome_antes_de_restaurar, nome_automatico,
@@ -162,8 +162,8 @@ impl Aplicacao {
         criar_pasta(&pasta)?;
         let guardado = pasta.join(nome_antes_de_restaurar(self.agora()));
         copia::restaurar(&mut self.conexao, &self.caminho_banco, origem, |atual, novo| {
-            // As opções de backup são deste computador, não de onde veio o arquivo.
-            for chave in [AUTOMATICO, PASTA] {
+            // As opções de backup e a impressora são deste computador, não de onde veio o arquivo.
+            for chave in [AUTOMATICO, PASTA, comandas::AUTOMATICA, comandas::IMPRESSORA, comandas::PAPEL] {
                 configuracao::gravar(novo, chave, &configuracao::ler(atual, chave)?.unwrap_or_default())?;
             }
             copia::copiar(atual, &guardado)

@@ -7,6 +7,7 @@ mod financas;
 mod formularios;
 mod funcionarios;
 mod impostos;
+mod impressao;
 mod insumos;
 mod produtos;
 mod receitas;

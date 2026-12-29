@@ -1,10 +1,11 @@
-//! Relatório simples em PDF: títulos e linhas com o valor alinhado à direita.
-//! Usa a Helvetica que todo leitor de PDF já tem, sem embutir fontes.
+//! Relatório simples em PDF: títulos e linhas com o valor alinhado à direita. E a comanda da cozinha.
+//! Usa as fontes que todo leitor de PDF já tem, sem embutir fontes.
 
 use std::path::Path;
 
 use pdf_writer::{Content, Finish, Name, Pdf, Rect, Ref, Str};
 
+use crate::domain::comanda::{Linha, Papel};
 use crate::erro::{ErroApp, Resultado};
 
 pub enum Bloco {
@@ -65,22 +66,44 @@ fn montar(blocos: &[Bloco]) -> Vec<u8> {
             }
         }
     }
-    arquivo(paginas)
+    arquivo(paginas, (LARGURA, ALTURA), ["Helvetica", "Helvetica-Bold"])
 }
 
-fn arquivo(paginas: Vec<Content>) -> Vec<u8> {
+/// Comanda em uma página da largura do papel. Devolve também a altura dela, em milímetros.
+pub fn comanda(linhas: &[Linha], papel: Papel) -> (Vec<u8>, u32) {
+    const PONTOS_POR_MM: f32 = 72.0 / 25.4;
+    // Na Courier, cada letra ocupa 0,6 do tamanho.
+    const LARGURA_DA_LETRA: f32 = 0.6;
+    let util = papel.largura_util() * PONTOS_POR_MM;
+    let largura = papel.largura() * PONTOS_POR_MM;
+    let margem = (largura - util) / 2.0;
+    let tamanho = |l: &Linha| util / l.letra.colunas(papel) as f32 / LARGURA_DA_LETRA;
+    let soma: f32 = linhas.iter().map(|l| tamanho(l) * 1.2).sum();
+    let altura_mm = ((soma + 2.0 * margem) / PONTOS_POR_MM).ceil();
+    let altura = altura_mm * PONTOS_POR_MM;
+    let mut pagina = Content::new();
+    let mut y = altura - margem;
+    for linha in linhas {
+        y -= tamanho(linha) * 1.2;
+        // O traço fino da Courier comum quase some no papel térmico.
+        escrever(&mut pagina, NEGRITO, tamanho(linha), margem, y, &linha.texto);
+    }
+    (arquivo(vec![pagina], (largura, altura), ["Courier", "Courier-Bold"]), altura_mm as u32)
+}
+
+fn arquivo(paginas: Vec<Content>, (largura, altura): (f32, f32), fontes: [&str; 2]) -> Vec<u8> {
     let (catalogo, arvore, normal, negrito) = (Ref::new(1), Ref::new(2), Ref::new(3), Ref::new(4));
     let ids: Vec<(Ref, Ref)> =
         (5..).step_by(2).take(paginas.len()).map(|n| (Ref::new(n), Ref::new(n + 1))).collect();
     let mut pdf = Pdf::new();
     pdf.catalog(catalogo).pages(arvore);
     pdf.pages(arvore).kids(ids.iter().map(|(p, _)| *p)).count(ids.len().try_into().unwrap_or(i32::MAX));
-    for (id, nome) in [(normal, "Helvetica"), (negrito, "Helvetica-Bold")] {
+    for (id, nome) in [normal, negrito].into_iter().zip(fontes) {
         pdf.type1_font(id).base_font(Name(nome.as_bytes())).encoding_predefined(Name(b"WinAnsiEncoding"));
     }
     for ((id, conteudo_id), conteudo) in ids.into_iter().zip(paginas) {
         let mut pagina = pdf.page(id);
-        pagina.media_box(Rect::new(0.0, 0.0, LARGURA, ALTURA)).parent(arvore).contents(conteudo_id);
+        pagina.media_box(Rect::new(0.0, 0.0, largura, altura)).parent(arvore).contents(conteudo_id);
         pagina.resources().fonts().pair(NORMAL, normal).pair(NEGRITO, negrito);
         pagina.finish();
         pdf.stream(conteudo_id, &conteudo.finish());

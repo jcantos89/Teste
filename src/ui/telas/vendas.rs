@@ -8,6 +8,7 @@ use egui_extras::Column;
 use egui_phosphor::regular as icones;
 
 use super::formularios::Desfecho;
+use super::impressao::{JanelaComanda, ao_finalizar};
 use super::{Contexto, clientes};
 use crate::application::vendas::{Cardapio, ItemPedido, Pedido};
 use crate::domain::cliente::Cliente;
@@ -84,6 +85,7 @@ enum Janela {
     Detalhes(Venda),
     Cancelar(Venda, Campo),
     Receber(FiadoEmAberto, Recebimento),
+    Comanda(Box<JanelaComanda>),
 }
 
 struct Recebimento {
@@ -425,11 +427,15 @@ impl Tela {
         if !venda.estoque_baixo.is_empty() {
             c.avisos.alerta(format!("Estoque baixo: {}.", venda.estoque_baixo.join(", ")));
         }
+        // Venda antiga, lançada depois: a cozinha já a fez.
+        if !self.rascunho.outra_data {
+            self.aberta = ao_finalizar(c, venda.id).map(|j| Janela::Comanda(Box::new(j)));
+        }
         self.rascunho = Rascunho::default();
         true
     }
 
-    fn mostrar_realizadas(&mut self, ui: &mut Ui, c: &Contexto<'_>, dados: &Dados) -> bool {
+    fn mostrar_realizadas(&mut self, ui: &mut Ui, c: &mut Contexto<'_>, dados: &Dados) -> bool {
         let hoje = c.app.hoje();
         let mudou = self.periodo.get_or_insert_with(|| Periodo::novo(hoje, hoje)).mostrar(ui, hoje);
         let r = &dados.resumo;
@@ -456,6 +462,9 @@ impl Tela {
             |ui, venda| {
                 if botao::icone(ui, icones::EYE, "Ver detalhes") {
                     self.aberta = Some(Janela::Detalhes(venda.clone()));
+                }
+                if !venda.cancelada() && botao::icone(ui, icones::PRINTER, "Imprimir comanda") {
+                    self.aberta = JanelaComanda::nova(c, venda.id).map(|j| Janela::Comanda(Box::new(j)));
                 }
                 if !venda.cancelada() && botao::icone(ui, icones::PROHIBIT, "Cancelar venda") {
                     self.aberta = Some(Janela::Cancelar(venda.clone(), Campo::default()));
@@ -519,6 +528,7 @@ impl Tela {
                 }
                 (desfecho != Desfecho::Aberta, matches!(desfecho, Desfecho::Salvo(_)))
             }
+            Janela::Comanda(j) => (j.mostrar(ui, c), false),
             Janela::Limpar => {
                 match confirmar(
                     ui.ctx(),
@@ -659,7 +669,7 @@ fn tabela_de_vendas(
             ("Canal", Column::exact(65.0)),
             ("Pagamento", Column::exact(85.0)),
             ("Total", Column::exact(100.0)),
-            ("", Column::exact(90.0)),
+            ("", Column::exact(130.0)),
         ],
         vendas.len(),
         "Nenhuma venda neste período.",

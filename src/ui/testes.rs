@@ -8,9 +8,12 @@ use tempfile::TempDir;
 
 use super::app::App;
 use crate::application::Aplicacao;
+use crate::application::comandas::OpcoesDeComanda;
 use crate::config::Pastas;
 use crate::domain::dinheiro::Dinheiro;
 use crate::domain::quantidade::Quantidade;
+use crate::erro::{ErroApp, Resultado};
+use crate::infrastructure::impressora::{Impressoras, Trabalho};
 
 struct Janela {
     tela: Harness<'static, Option<App>>,
@@ -27,7 +30,14 @@ impl Janela {
 
     fn na_tela_de_inicio() -> Self {
         let pasta = tempfile::tempdir().unwrap();
-        let mut aplicacao = Some(Aplicacao::iniciar(&Pastas::em(pasta.path())).unwrap());
+        let mut iniciada = Aplicacao::iniciar(&Pastas::em(pasta.path())).unwrap();
+        iniciada
+            .trocar_impressoras(Impressoras { listar: impressoras_de_teste, imprimir: imprimir_em_arquivo });
+        // Só os testes da comanda a ligam: para os outros, a janela dela ficaria no caminho.
+        let opcoes = iniciada.opcoes_de_comanda().unwrap();
+        assert!(opcoes.automatica && opcoes.impressora.is_none());
+        iniciada.salvar_opcoes_de_comanda(&OpcoesDeComanda { automatica: false, ..opcoes }).unwrap();
+        let mut aplicacao = Some(iniciada);
         let tela = Harness::builder().with_size([1180.0, 760.0]).build_ui_state(
             move |ui, estado: &mut Option<App>| {
                 if let Some(aplicacao) = aplicacao.take() {
@@ -122,6 +132,17 @@ impl Janela {
         self.digitar("Estoque de hoje", estoque);
         self.clicar("Salvar");
     }
+}
+
+fn impressoras_de_teste() -> Resultado<Vec<String>> {
+    Ok(vec!["Térmica".to_owned()])
+}
+
+/// O "nome" da impressora é o arquivo que recebe a comanda.
+fn imprimir_em_arquivo(impressora: &str, trabalho: &Trabalho) -> Resultado<()> {
+    let texto: Vec<&str> = trabalho.linhas.iter().map(|l| l.texto.as_str()).collect();
+    let falhou = |_| ErroApp::Impressao(impressora.to_owned());
+    std::fs::write(impressora, format!("{}\n{}", trabalho.titulo, texto.join("\n"))).map_err(falhou)
 }
 
 fn reais(centavos: i64) -> Dinheiro {
@@ -742,4 +763,72 @@ fn importar_na_tela_de_inicio_compara_antes_de_trocar() {
     assert!(j.mostra("Dados importados."));
     j.clicar("Ponto de venda");
     assert!(j.mostra("Portuguesa (Grande)"));
+}
+
+#[test]
+fn finalizar_a_venda_imprime_a_comanda() {
+    let mut j = com_pizzas();
+    j.clicar("Clientes");
+    j.clicar("Novo cliente");
+    j.digitar("Nome", "Ana Lima");
+    j.digitar("Endereço", "Rua das Flores, 10");
+    j.atalho(Key::S);
+    let ligar = |j: &mut Janela, impressora: Option<String>| {
+        let app = &mut j.tela.state_mut().as_mut().unwrap().aplicacao;
+        let opcoes = app.opcoes_de_comanda().unwrap();
+        app.salvar_opcoes_de_comanda(&OpcoesDeComanda { automatica: true, impressora, ..opcoes }).unwrap();
+    };
+    // Na primeira venda, pede a impressora e mostra a prévia.
+    ligar(&mut j, None);
+    j.clicar("Trocar de modo");
+    j.clicar("Ponto de venda");
+    j.clicar("Portuguesa (Grande)");
+    j.atalho(Key::S);
+    assert!(j.mostra("Comanda do pedido 1") && j.mostra("1) 1x Pizza inteira"));
+    j.escolher("Impressora", "Térmica");
+    assert_eq!(j.app().opcoes_de_comanda().unwrap().impressora.as_deref(), Some("Térmica"));
+    j.clicar("58 mm");
+    j.clicar("Fechar");
+
+    // Depois, imprime sozinha.
+    let pasta = tempfile::tempdir().unwrap();
+    let papel = pasta.path().join("papel.txt");
+    ligar(&mut j, Some(papel.to_str().unwrap().to_owned()));
+    j.clicar("Delivery");
+    j.escolher("Cliente", "Ana Lima");
+    j.clicar("Marguerita (Grande)");
+    j.clicar("Dividir com outro sabor");
+    j.tela.get_by_role_and_label(Role::Button, "Portuguesa").click();
+    j.tela.run();
+    j.digitar("Quantidade", "3");
+    j.atalho(Key::S);
+    assert!(j.mostra("Venda nº 2 registrada") && !j.mostra("Comanda do pedido"));
+    j.tela.state_mut().as_mut().unwrap().aplicacao.esperar_impressoes();
+    let impresso = std::fs::read_to_string(&papel).unwrap();
+    for parte in
+        ["Pedido 2", "Ana Lima", "1) 3x Pizza meio", "- 1/2 Marguerita", "- 1/2 Portuguesa", "Rua das"]
+    {
+        assert!(impresso.contains(parte), "{parte}: {impresso}");
+    }
+
+    // A falha aparece, e dá para imprimir de novo.
+    ligar(&mut j, Some(pasta.path().join("sem pasta/x").to_str().unwrap().to_owned()));
+    j.clicar("Portuguesa (Grande)");
+    j.atalho(Key::S);
+    for _ in 0..200 {
+        if j.mostra("Não foi possível imprimir") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        j.tela.run();
+    }
+    assert!(j.mostra("Não foi possível imprimir"));
+    ligar(&mut j, Some(papel.to_str().unwrap().to_owned()));
+    j.clicar("Vendas realizadas");
+    j.tela.get_all_by_label("Imprimir comanda").next().unwrap().click();
+    j.tela.run();
+    j.clicar("Imprimir comanda");
+    assert!(j.mostra("Comanda enviada para a impressora."));
+    j.tela.state_mut().as_mut().unwrap().aplicacao.esperar_impressoes();
+    assert!(std::fs::read_to_string(&papel).unwrap().starts_with("Pedido 3"));
 }

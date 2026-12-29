@@ -44,6 +44,7 @@ pub mod analise;
 pub mod backup;
 pub mod cliente;
 pub mod cnpj;
+pub mod comanda;
 pub mod configuracao;
 pub mod data;
 pub mod despesa;

@@ -14,6 +14,7 @@ use crate::ui::componentes::campo::Campo;
 use crate::ui::componentes::cartao::cartao;
 use crate::ui::componentes::janela;
 use crate::ui::telas::Contexto;
+use crate::ui::telas::impressao::{Opcoes, imprimir};
 use crate::ui::telas::transferencia::{Transferencia, dados_trocados};
 use crate::ui::tema;
 
@@ -26,6 +27,7 @@ pub struct Tela {
     fidelidade: Option<(Campo, Campo, Campo)>,
     confirmar_cardapio: bool,
     transferencia: Transferencia,
+    comanda: Opcoes,
 }
 
 struct Backup {
@@ -49,11 +51,25 @@ impl Tela {
         self.estabelecimento = None;
         self.backup = None;
         self.fidelidade = None;
+        self.comanda.recarregar();
     }
 
     pub fn mostrar(&mut self, ui: &mut Ui, c: &mut Contexto<'_>) {
         ScrollArea::vertical().show(ui, |ui| {
             self.mostrar_estabelecimento(ui, c);
+            cartao(ui, "Comanda da cozinha", |ui| {
+                ui.label("Sai na impressora térmica a cada venda finalizada. Na entrega, traz o endereço em letra grande.");
+                let opcoes = self.comanda.mostrar(ui, c);
+                let pronta = opcoes.is_some_and(|o| o.impressora.is_some());
+                ui.add_enabled_ui(pronta, |ui| {
+                    if ui.button("Imprimir teste").clicked() {
+                        let teste = c.app.comanda_de_teste();
+                        if c.avisos.conferir(teste).is_some_and(|t| imprimir(c, &t)) {
+                            c.avisos.sucesso("Teste enviado para a impressora.");
+                        }
+                    }
+                });
+            });
             self.mostrar_backup(ui, c);
             cartao(ui, "Levar os dados para outro computador", |ui| {
                 ui.label(
