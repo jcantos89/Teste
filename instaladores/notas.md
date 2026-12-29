@@ -1,12 +1,9 @@
-Versão 0.1.1 do Pizzaria Gestor.
+Versão 0.2.0 do Pizzaria Gestor.
 
 ## O que mudou
 
-- **Quantidade digitada na venda:** clique no número e escreva 100, sem apertar o + cem vezes.
-- **Clientes fiéis:** selo no cadastro e na venda, com lembrete de brinde. O brinde sai do estoque e não é cobrado.
-- **Cadastro sem sair da janela:** ingrediente e categoria no produto; insumo e fornecedor na compra; insumo no estoque; tag no cliente.
-- **Cardápio dos panfletos:** Configurações > Carregar cardápio cadastra produtos e ingredientes, sem preço nem estoque.
-- **MEI de 2027 em diante:** guia mensal calculada com CBS e IBS, novo limite de faturamento e aviso quando ele se aproxima.
+- **Escolha ao abrir:** Gestão total, com todas as telas, ou Ponto de venda, só com as vendas em tela cheia.
+- **Exportar e importar dados:** leve tudo para outro computador em um único arquivo. Antes de trocar, o programa compara os dois.
 
 ## Qual arquivo baixar
 
@@ -22,7 +19,6 @@ Versão 0.1.1 do Pizzaria Gestor.
 ## Antes de atualizar
 
 - Faça um backup em Configurações. Depois, instale por cima: seus dados continuam no mesmo lugar.
-- Um banco aberto nesta versão não abre mais na 0.1.0.
-- Quem usa MEI em Impostos deve conferir a atividade e o salário mínimo em **Alíquotas**.
+- Importar troca os dados do computador, não soma. Use um computador de cada vez para vender.
 
 `SHA256SUMS.txt` serve para conferir se o download está íntegro.

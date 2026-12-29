@@ -18,7 +18,14 @@ struct Janela {
 }
 
 impl Janela {
+    /// Já no modo de gestão, com todas as telas.
     fn abrir() -> Self {
+        let mut janela = Self::na_tela_de_inicio();
+        janela.clicar("Gestão total");
+        janela
+    }
+
+    fn na_tela_de_inicio() -> Self {
         let pasta = tempfile::tempdir().unwrap();
         let mut aplicacao = Some(Aplicacao::iniciar(&Pastas::em(pasta.path())).unwrap());
         let tela = Harness::builder().with_size([1180.0, 760.0]).build_ui_state(
@@ -684,4 +691,55 @@ fn mei_calcula_a_guia_e_mostra_o_limite() {
     assert!(j.mostra("Vale o que você informou"));
     j.clicar("Voltar ao valor calculado");
     assert_eq!(j.app().impostos_do_mes(hoje).unwrap().total, calculada);
+}
+
+#[test]
+fn ponto_de_venda_so_tem_vendas_e_guarda_o_pedido_ao_sair() {
+    let mut j = com_pizzas();
+    j.clicar("Trocar de modo");
+    assert!(j.mostra("Gestão total") && !j.mostra("Dashboard"));
+    j.clicar("Ponto de venda");
+    for secao in super::telas::Secao::TODAS.iter().filter(|s| s.titulo() != "Vendas") {
+        assert!(j.tela.query_by_label(secao.titulo()).is_none(), "{}", secao.titulo());
+    }
+    j.clicar("Portuguesa (Grande)");
+    j.clicar("Sair do ponto de venda");
+    j.clicar("Ponto de venda");
+    j.atalho(Key::S);
+    let hoje = j.app().hoje();
+    assert_eq!(j.app().vendas(hoje, hoje).unwrap()[0].total, reais(6000));
+    j.clicar("Vendas realizadas");
+    assert!(j.mostra("Ver detalhes"));
+    j.clicar("Sair do ponto de venda");
+    j.clicar("Gestão total");
+    j.clicar("Dashboard");
+    assert!(j.mostra("R$ 60,00"));
+}
+
+#[test]
+fn importar_na_tela_de_inicio_compara_antes_de_trocar() {
+    let origem = com_pizzas();
+    let pasta = tempfile::tempdir().unwrap();
+    let arquivo = origem.app().exportar_dados(&pasta.path().join("dados")).unwrap();
+    assert_eq!(arquivo.file_name().unwrap(), "dados.db");
+
+    let mut j = Janela::na_tela_de_inicio();
+    let pedir = |j: &mut Janela, arquivo: &std::path::Path| {
+        j.tela.state_mut().as_mut().unwrap().pedir_importacao(arquivo.to_owned());
+        j.tela.run();
+    };
+    let outro = pasta.path().join("foto.db");
+    std::fs::write(&outro, "não é um banco").unwrap();
+    pedir(&mut j, &outro);
+    assert!(j.mostra("não tem dados do Pizzaria Gestor") && !j.mostra("Importar estes dados?"));
+
+    pedir(&mut j, &arquivo);
+    assert!(j.mostra("0 vendas, 2 produtos e 0 clientes") && j.mostra("0 vendas, 0 produtos"));
+    j.clicar("Voltar");
+    assert!(j.app().produtos().unwrap().is_empty());
+    pedir(&mut j, &arquivo);
+    j.clicar("Trocar os dados");
+    assert!(j.mostra("Dados importados."));
+    j.clicar("Ponto de venda");
+    assert!(j.mostra("Portuguesa (Grande)"));
 }

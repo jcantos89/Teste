@@ -9,6 +9,7 @@ use rusqlite::backup::Progress;
 use rusqlite::{Connection, MAIN_DB, OpenFlags};
 
 use super::conexao;
+use crate::domain::backup::ResumoDosDados;
 use crate::erro::{ErroApp, Resultado, invalido};
 
 const SEM_PROGRESSO: Option<fn(Progress)> = None;
@@ -103,6 +104,38 @@ fn preparar_e_trocar(
     drop(copia);
     banco.restore(MAIN_DB, rascunho, SEM_PROGRESSO)?;
     Ok(())
+}
+
+/// Lê o resumo de um arquivo sem alterá-lo.
+pub fn resumo_do_arquivo(arquivo: &Path) -> Resultado<ResumoDosDados> {
+    if let Err(source) = File::open(arquivo) {
+        return Err(ErroApp::Arquivo { caminho: arquivo.to_owned(), source });
+    }
+    if !e_do_programa(arquivo) {
+        return invalido("Este arquivo não tem dados do Pizzaria Gestor.");
+    }
+    resumo(&Connection::open_with_flags(arquivo, OpenFlags::SQLITE_OPEN_READ_ONLY)?)
+}
+
+/// Só usa tabelas e colunas da primeira versão, para servir a arquivos antigos.
+pub fn resumo(banco: &Connection) -> Resultado<ResumoDosDados> {
+    Ok(banco.query_row(
+        "SELECT coalesce((SELECT valor FROM configuracao WHERE chave = 'nome_estabelecimento'), ''),
+                (SELECT count(*) FROM produto WHERE ativo = 1),
+                (SELECT count(*) FROM cliente WHERE ativo = 1),
+                (SELECT count(*) FROM venda),
+                (SELECT max(data_hora) FROM venda)",
+        [],
+        |l| {
+            Ok(ResumoDosDados {
+                estabelecimento: l.get(0)?,
+                produtos: l.get(1)?,
+                clientes: l.get(2)?,
+                vendas: l.get(3)?,
+                ultima_venda: l.get(4)?,
+            })
+        },
+    )?)
 }
 
 /// Sem esta conferência, um banco qualquer (ou vazio) receberia as tabelas do

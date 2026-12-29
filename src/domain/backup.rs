@@ -2,6 +2,8 @@
 
 use chrono::{NaiveDate, NaiveDateTime};
 
+use super::data;
+
 /// Quantos backups automáticos guardar. Conta arquivos, e não dias corridos:
 /// quem volta de férias ainda encontra os sete últimos.
 pub const COPIAS_AUTOMATICAS: usize = 7;
@@ -18,6 +20,39 @@ pub fn nome_manual(quando: NaiveDateTime) -> String {
 
 pub fn nome_antes_de_restaurar(quando: NaiveDateTime) -> String {
     format!("pizzaria-antes-de-restaurar-{}.db", quando.format("%Y-%m-%d-%Hh%Mm%S"))
+}
+
+/// Sugestão de nome para levar os dados a outro computador.
+pub fn nome_exportacao(data: NaiveDate) -> String {
+    format!("pizzaria-dados-{data}.db")
+}
+
+/// O que há em um banco, para o usuário comparar antes de trocar um pelo outro.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResumoDosDados {
+    pub estabelecimento: String,
+    pub produtos: i64,
+    pub clientes: i64,
+    pub vendas: i64,
+    pub ultima_venda: Option<NaiveDateTime>,
+}
+
+impl ResumoDosDados {
+    /// "Pizzaria do Zé: 120 vendas (última em 28/12/2026 às 21:40), 142 produtos e 30 clientes."
+    pub fn descricao(&self) -> String {
+        let contar = |n: i64, um: &str, varios: &str| format!("{n} {}", if n == 1 { um } else { varios });
+        let ultima = self
+            .ultima_venda
+            .map(|q| format!(" (última em {} às {})", data::escrever(q.date()), q.format("%H:%M")))
+            .unwrap_or_default();
+        format!(
+            "{}: {}{ultima}, {} e {}.",
+            self.estabelecimento,
+            contar(self.vendas, "venda", "vendas"),
+            contar(self.produtos, "produto", "produtos"),
+            contar(self.clientes, "cliente", "clientes"),
+        )
+    }
 }
 
 /// Data de um backup automático. Qualquer outro nome devolve `None`, para que
@@ -47,6 +82,7 @@ mod testes {
             "pizzaria.db",
             &nome_manual(agora),
             &nome_antes_de_restaurar(agora),
+            &nome_exportacao(data),
             "pizzaria-automatico-2026-12-22 (cópia).db",
             "pizzaria-automatico-2026-2-3.db",
         ] {
