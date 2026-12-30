@@ -7,11 +7,15 @@ mod financas;
 mod formularios;
 mod funcionarios;
 mod impostos;
+mod impressao;
 mod insumos;
 mod produtos;
 mod receitas;
 mod relatorios;
+mod transferencia;
 mod vendas;
+
+pub use transferencia::Transferencia;
 
 use eframe::egui::Ui;
 use egui_phosphor::regular as icones;

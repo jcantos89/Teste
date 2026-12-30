@@ -79,7 +79,7 @@ cargo run --release
 
 O GitHub Actions monta e testa o `.msi` e o `.AppImage` (pasta `instaladores`). Para lançar uma
 versão, mude `version` no `Cargo.toml`, atualize `instaladores/notas.md` e envie um tag como
-`v0.2.0`. O release é criado como rascunho, para ser conferido e publicado na página do GitHub.
+`v0.3.0`. O release é criado como rascunho, para ser conferido e publicado na página do GitHub.
 
 ### Testes
 
@@ -88,6 +88,14 @@ cargo test
 ```
 
 ## Como usar
+
+Ao abrir, escolha o modo:
+
+- **Gestão total**: todas as telas, com o menu.
+- **Ponto de venda**: só as vendas, em tela cheia. "Sair do ponto de venda" volta ao início sem
+  perder o pedido em andamento.
+
+Na gestão, "Trocar de modo", no fim do menu, volta a essa escolha.
 
 1. **Insumos**: cadastre cada matéria-prima com o custo e o estoque de hoje. Depois, registre
    as compras: elas aumentam o estoque e recalculam o custo médio.
@@ -113,6 +121,21 @@ A margem é calculada **sobre o preço de venda**: custo de R$ 20 com margem de 
 
 O mesmo botão de cadastrar sem sair da janela existe para categorias, fornecedores, insumos (na
 compra e no estoque), clientes (na venda) e tags.
+
+### Comanda da cozinha
+
+Ao finalizar uma venda, a comanda sai na impressora térmica de cupom (papel de 80 ou 58 mm): número
+do pedido, cliente, itens numerados com a quantidade, cada sabor em uma linha e o que vai em cada
+combo. Na entrega, termina com o endereço em letra grande, para colar na caixa.
+
+1. Instale a impressora no Windows (ou no CUPS, no Linux), com o programa do fabricante.
+2. Na primeira venda, ou em **Configurações**, escolha a impressora e a largura do papel. "Imprimir
+   teste" mostra se está tudo certo.
+
+Se o papel acabar, imprima de novo em **Vendas realizadas**, no ícone da impressora. Para não
+imprimir, desmarque "Imprimir a comanda ao finalizar cada venda". Vendas lançadas em outra data não
+são impressas. O endereço vem do cadastro do cliente. Se sobrar papel em branco no fim, escolha o
+papel de rolo (de comprimento variável) nas preferências da impressora no Windows.
 
 ### Clientes fiéis e brindes
 
@@ -201,10 +224,22 @@ conferido antes; se estiver danificado ou não for do programa, nada muda. Os da
 em uso são guardados em `backups`, com o nome `pizzaria-antes-de-restaurar-...`, e podem ser
 restaurados do mesmo jeito. Esses arquivos não são apagados sozinhos.
 
-**Trocar de computador.** Instale o programa no novo, abra-o e restaure o último backup.
-
 **Se o programa não abrir** porque o banco está danificado: renomeie `pizzaria.db` (não o
 apague), abra o programa, que começará vazio, e restaure o último backup.
+
+## Levar os dados para outro computador
+
+Tudo fica em um único banco de dados. Para levá-lo:
+
+1. No computador atual, clique em "Exportar dados", na tela de início ou em Configurações, e
+   salve o arquivo em um pendrive.
+2. No outro, com a mesma versão do programa ou uma mais nova, clique em "Importar dados" e escolha
+   o arquivo. O programa compara o que há nele com o que há no computador antes de confirmar.
+
+A impressora da cozinha e a pasta de backups são escolhidas em cada computador.
+
+Importar **troca** os dados, não soma: vendas feitas em dois computadores não se juntam. Use um de
+cada vez. Os dados substituídos ficam guardados na pasta `backups`.
 
 ## Conhecer com dados fictícios
 

@@ -59,6 +59,11 @@ pub enum ErroApp {
     #[error("Não foi possível gravar o backup \"{}\". Verifique se há espaço e se a pasta aceita gravação.", caminho.display())]
     Backup { caminho: PathBuf, source: std::io::Error },
 
+    #[error(
+        "Não foi possível imprimir em \"{0}\". Veja se a impressora está ligada, conectada e com papel. A comanda pode ser impressa de novo em Vendas realizadas."
+    )]
+    Impressao(String),
+
     #[error("O arquivo de configuração \"{}\" tem um erro de escrita. Corrija-o ou apague-o para voltar ao padrão.\n\nDetalhe: {detalhe}", caminho.display())]
     ConfigInvalida { caminho: PathBuf, detalhe: String },
 

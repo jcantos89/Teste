@@ -3,6 +3,7 @@
 mod backup;
 pub mod cadastros;
 mod clientes;
+pub mod comandas;
 mod configuracoes;
 mod demonstracao;
 mod despesas;
@@ -37,6 +38,7 @@ pub struct Aplicacao {
     relogio: Option<NaiveDateTime>,
     /// Quantas linhas já tinham mudado nesta sessão quando o último backup foi feito.
     alteracoes_no_backup: u64,
+    fila: comandas::Fila,
 }
 
 impl Aplicacao {
@@ -57,6 +59,7 @@ impl Aplicacao {
             demonstracao: false,
             relogio: None,
             alteracoes_no_backup: 0,
+            fila: comandas::Fila::default(),
         }
     }
 

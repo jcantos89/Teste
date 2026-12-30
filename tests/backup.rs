@@ -191,3 +191,34 @@ fn demonstracao_interrompida_recomeca() {
     assert!(!demo.clientes().unwrap().is_empty());
     assert!(!arquivos(&pasta).iter().any(|n| n.starts_with("preparando")));
 }
+
+#[test]
+fn exportar_leva_tudo_em_um_arquivo_para_outro_computador() {
+    let mut a = ambiente();
+    a.app.salvar_cliente(&cliente("Ana", "")).unwrap();
+    a.app.salvar_estabelecimento("Pizzaria do Zé", "").unwrap();
+    a.app.salvar_insumo(&insumo("Muçarela", 4000, kg(3))).unwrap();
+    a.app.ligar_backup_automatico(false).unwrap();
+    let pendrive = a.pastas.dados.join("pendrive");
+    fs::create_dir(&pendrive).unwrap();
+    let arquivo = pendrive.join(a.app.nome_para_exportar());
+    a.app.exportar_dados(&arquivo).unwrap();
+    // Exportar de novo por cima atualiza o arquivo.
+    a.app.salvar_cliente(&cliente("Bia", "")).unwrap();
+    a.app.exportar_dados(&arquivo).unwrap();
+    assert_eq!(arquivos(&pendrive).len(), 1);
+    let em_uso = a.app.caminho_banco().to_owned();
+    recusado(a.app.exportar_dados(&em_uso), "banco de dados em uso");
+    // Sem o ".db", o nome completado não pode apagar um arquivo que o usuário não viu.
+    recusado(a.app.exportar_dados(&arquivo.with_extension("")), "Já existe o arquivo");
+
+    let mut b = ambiente();
+    let resumo = b.app.resumo_do_arquivo(&arquivo).unwrap();
+    assert_eq!(resumo, a.app.resumo_dos_dados().unwrap());
+    assert_eq!(resumo.descricao(), "Pizzaria do Zé: 0 vendas, 0 produtos e 2 clientes.");
+    b.app.restaurar_backup(&arquivo).unwrap();
+    assert_eq!(nomes(&b.app), ["Ana", "Bia"]);
+    assert_eq!(b.app.insumos().unwrap()[0].estoque_atual, kg(3));
+    // Onde guardar os backups é escolha de cada computador.
+    assert!(b.app.backup_automatico_ligado().unwrap());
+}

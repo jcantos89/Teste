@@ -3,10 +3,11 @@ use std::path::{Path, PathBuf};
 
 use chrono::NaiveDate;
 
-use super::Aplicacao;
+use super::{Aplicacao, comandas};
 use crate::config::criar_pasta;
 use crate::domain::backup::{
-    data_do_automatico, excedentes, nome_antes_de_restaurar, nome_automatico, nome_manual,
+    ResumoDosDados, data_do_automatico, excedentes, nome_antes_de_restaurar, nome_automatico,
+    nome_exportacao, nome_manual,
 };
 use crate::erro::{ErroApp, Resultado, invalido};
 use crate::infrastructure::copia;
@@ -119,20 +120,50 @@ impl Aplicacao {
         Ok(destino)
     }
 
+    pub fn nome_para_exportar(&self) -> String {
+        nome_exportacao(self.hoje())
+    }
+
+    /// Grava todos os dados em um arquivo, para levar a outro computador.
+    /// Substitui o que houver em `destino`; quem o escolheu já confirmou.
+    pub fn exportar_dados(&self, destino: &Path) -> Resultado<PathBuf> {
+        let mut destino = destino.to_owned();
+        // Sem o final certo, o arquivo não apareceria na hora de importar.
+        if !destino.extension().is_some_and(|e| e.eq_ignore_ascii_case("db")) {
+            destino.as_mut_os_string().push(".db");
+            if destino.exists() {
+                return invalido(format!("Já existe o arquivo {}. Escolha outro nome.", destino.display()));
+            }
+        }
+        if mesmo_arquivo(&destino, &self.caminho_banco) {
+            return invalido("Este é o banco de dados em uso. Escolha outro lugar para exportar.");
+        }
+        copia::copiar(&self.conexao, &destino)?;
+        Ok(destino)
+    }
+
+    /// Resumo dos dados em uso.
+    pub fn resumo_dos_dados(&self) -> Resultado<ResumoDosDados> {
+        copia::resumo(&self.conexao)
+    }
+
+    /// Resumo de um arquivo exportado ou backup, sem alterar nada.
+    pub fn resumo_do_arquivo(&self, arquivo: &Path) -> Resultado<ResumoDosDados> {
+        copia::resumo_do_arquivo(arquivo)
+    }
+
     /// Troca todos os dados pelos do backup. Antes, guarda os atuais em um
     /// arquivo, cujo caminho é devolvido.
     pub fn restaurar_backup(&mut self, origem: &Path) -> Resultado<PathBuf> {
-        let mesmo =
-            |a: &Path, b: &Path| matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b);
-        if mesmo(origem, &self.caminho_banco) {
+        if mesmo_arquivo(origem, &self.caminho_banco) {
             return invalido("Este é o banco de dados em uso. Escolha um arquivo de backup.");
         }
         let pasta = self.pasta_padrao_dos_backups();
         criar_pasta(&pasta)?;
         let guardado = pasta.join(nome_antes_de_restaurar(self.agora()));
         copia::restaurar(&mut self.conexao, &self.caminho_banco, origem, |atual, novo| {
-            // As opções de backup são deste computador, não de onde veio o arquivo.
-            for chave in [AUTOMATICO, PASTA] {
+            // As opções de backup e a impressora são deste computador, não de onde veio o arquivo.
+            for chave in [AUTOMATICO, PASTA, comandas::AUTOMATICA, comandas::IMPRESSORA, comandas::PAPEL] {
                 configuracao::gravar(novo, chave, &configuracao::ler(atual, chave)?.unwrap_or_default())?;
             }
             copia::copiar(atual, &guardado)
@@ -142,6 +173,10 @@ impl Aplicacao {
         self.lancar_recorrentes(self.hoje())?;
         Ok(guardado)
     }
+}
+
+fn mesmo_arquivo(a: &Path, b: &Path) -> bool {
+    matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
 }
 
 fn datas_na_pasta(pasta: &Path) -> Resultado<Vec<NaiveDate>> {

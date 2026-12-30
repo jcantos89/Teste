@@ -2506,7 +2506,7 @@ dependencies = [
 
 [[package]]
 name = "pizzaria-gestor"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2525,6 +2525,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "toml",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -1,6 +1,6 @@
 [package]
 name = "pizzaria-gestor"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.95"
 description = "CRM e gestão financeira local para pizzaria e esfiharia"
@@ -32,12 +32,20 @@ serde = { version = "=1.0.230", features = ["derive"] }
 thiserror = "=2.0.21"
 toml = "=1.2.3"
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = [
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_Printing",
+    "Win32_Storage_Xps",
+] }
+
 [dev-dependencies]
 egui_kittest = "=0.38.1"
 tempfile = "3"
 
 [lints.rust]
-unsafe_code = "forbid"
+# Só a impressão no Windows abre exceção.
+unsafe_code = "deny"
 
 [lints.clippy]
 unwrap_used = "deny"
